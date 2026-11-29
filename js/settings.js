@@ -383,10 +383,24 @@ function exportPage() {
   return `<div class="stack" style="max-width:720px"><p class="muted" style="margin:0">Your data is yours. Take it anywhere.</p>
     <section class="card pad"><h3>📊 Excel workbook</h3><p class="small muted" style="margin-top:0">Transactions, accounts, categories, budgets and goals on separate sheets, with real dates and numbers so you can filter and pivot.</p><button class="btn primary" data-act="exportXLSX">Download .xlsx</button></section>
     <section class="card pad"><h3>📄 CSV</h3><p class="small muted" style="margin-top:0">All transactions in one file. Opens in Excel, Google Sheets and Numbers.</p><button class="btn" data-act="exportCSV">Download .csv</button></section>
+    <section class="card pad"><h3>↩️ Back to Money Manager</h3><p class="small muted" style="margin-top:0">Turns your Tally data into a Money Manager backup you can restore in the Money Manager app: accounts, categories, currencies and every transaction. Split entries become one entry per category, and starting balances become balance adjustments.</p>
+      <p class="small muted">Pick a recent backup made by Money Manager (the same kind of file you imported). Tally uses it as a template so the result has exactly the structure Money Manager expects, and keeps its photos, tags and app settings. Your template file isn't changed.</p>
+      <button class="btn" data-act="exportMM">Choose Money Manager backup…</button></section>
     <section class="card pad"><h3>💾 Full backup</h3><p class="small muted" style="margin-top:0">Everything, including settings and theme, in a file Tally can restore. Google Drive sync also keeps 14 days of daily backups automatically.</p><button class="btn" data-act="exportBackup">Download backup</button></section></div>`;
 }
 actions.exportXLSX = () => { download(`tally-${stamp()}.xlsx`, buildXLSX(exportSheets())); toast('Excel file downloaded'); };
 actions.exportCSV = () => { download(`tally-transactions-${stamp()}.csv`, toCSV(transactionRows()), 'text/csv'); toast('CSV downloaded'); };
+actions.exportMM = async () => {
+  const file = await pickFile('.sqlite,.mmbak,.db,.sqlite3,application/octet-stream,application/x-sqlite3');
+  if (!file) return;
+  try {
+    const { exportMoneyManager } = await import('./mmexport.js');
+    const { bytes, counts } = exportMoneyManager(await file.arrayBuffer());
+    const m = /^(.*?)(\.[^.]+)?$/.exec(file.name);
+    download(`${m[1]}_from_tally_${stamp()}${m[2] || '.mmbak'}`, new Blob([bytes], { type: 'application/octet-stream' }));
+    toast(`Money Manager file ready: ${counts.accounts} accounts, ${counts.categories} categories, ${counts.transactions} entries`, { timeout: 8000 });
+  } catch (e) { toast(e.message || "Couldn't build the Money Manager file"); }
+};
 actions.exportBackup = () => { download(`tally-backup-${stamp()}.json`, backupJSON(), 'application/json'); toast('Backup downloaded'); };
 
 // ================= Security =================

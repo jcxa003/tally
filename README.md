@@ -41,6 +41,12 @@ Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up s
 3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
 4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
 
+## What's new in 1.2.1
+
+- **Fixed:** on the phone, scrolling across the categories in the add form could open the category editor. Now only a deliberate long-press (finger held still for about half a second) opens it.
+- **Back to Money Manager:** Settings, then Export & backup, then **Back to Money Manager**. Pick one of your Money Manager backups as a template, and Tally writes your accounts, categories, currencies and transactions into a copy you can restore in Money Manager. Photos, tags and app settings from the template are kept.
+- **Phone bottom bar:** the Android navigation bar under the app is now dark instead of bright blue. Android reads this colour when the app is installed, so it can't follow each theme. It updates by itself within a few days.
+
 ## What's new in 1.2
 
 - **Budgets have a home:** they're the first section of the **Plan** tab, with this month's progress for each category. Stats still shows the overall budget.
@@ -93,6 +99,8 @@ If you ever change `apps-script/Code.gs` in Google Apps Script, update the deplo
 | `js/sync.js` | Google Drive sync and optional passphrase encryption |
 | `js/io.js` | Money Manager import, CSV statements, Excel/CSV export, backups |
 | `js/sqlite.js` | Built-in reader for Money Manager `.sqlite` files (no downloads needed) |
+| `js/sqlitew.js` | Built-in SQLite writer, used for the Money Manager export |
+| `js/mmexport.js` | Turns Tally data back into a Money Manager backup |
 | `apps-script/Code.gs` | The script that runs in your Google account |
 
 ## Keyboard shortcuts (laptop)

@@ -548,3 +548,4 @@ body.fit .daypanel-scroll { flex: 1; min-height: 0; overflow: auto; }
 .checkin .btn { flex: none; }
 .labrow { flex-wrap: wrap; }
 .labacts .link { white-space: nowrap; }
+.catbtn { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

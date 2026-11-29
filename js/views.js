@@ -568,11 +568,27 @@ export function openTxForm({ tx = null, date, type, accountId, prefill = null, o
   }
   let rt; const debounceRule = () => { clearTimeout(rt); rt = setTimeout(applyRule, 350); };
   bindInputs();
-  el.addEventListener('contextmenu', e => { const b = e.target.closest('[data-cat]'); if (b) { e.preventDefault(); readInputs(); editCategory({ id: b.dataset.cat }).then(() => redraw()); } });
-  let pressT; el.addEventListener('pointerdown', e => { const b = e.target.closest('.catbtn[data-cat]'); if (!b || e.pointerType !== 'touch') return; pressT = setTimeout(() => { pressT = 'fired'; readInputs(); editCategory({ id: b.dataset.cat }).then(() => redraw()); }, 550); });
-  el.addEventListener('pointerup', () => { if (pressT !== 'fired') clearTimeout(pressT); });
+  // Edit a category from the form: right-click with a mouse, or a deliberate long-press on a touch screen.
+  // The press is cancelled the moment the finger moves (scrolling) or the browser takes over the touch,
+  // so scrolling across the category grid never opens the editor.
+  let lastPointer = 'mouse', press = null, pressFired = false;
+  const openCatEditor = id => { readInputs(); editCategory({ id }).then(() => redraw()); };
+  const cancelPress = () => { if (press) { clearTimeout(press.t); press = null; } };
+  el.addEventListener('contextmenu', e => {
+    const b = e.target.closest('[data-cat]'); if (!b) return;
+    e.preventDefault();
+    if (lastPointer === 'mouse') openCatEditor(b.dataset.cat); // touch long-presses are handled below
+  });
+  el.addEventListener('pointerdown', e => {
+    lastPointer = e.pointerType || 'mouse'; pressFired = false; cancelPress();
+    const b = e.target.closest('.catbtn[data-cat]'); if (!b || e.pointerType !== 'touch') return;
+    press = { x: e.clientX, y: e.clientY, id: b.dataset.cat, t: setTimeout(() => { press = null; pressFired = true; navigator.vibrate?.(15); openCatEditor(b.dataset.cat); }, 650) };
+  });
+  el.addEventListener('pointermove', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) cancelPress(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => el.addEventListener(t, cancelPress));
+  $('.sheet-body', el)?.addEventListener('scroll', cancelPress, { passive: true });
   el.addEventListener('click', e => {
-    if (pressT === 'fired') { pressT = null; e.preventDefault(); return; }
+    if (pressFired) { pressFired = false; e.preventDefault(); return; }
     const x = e.target.closest('[data-newcat],[data-newsub],[data-editcats],[data-newacc],[data-recent],[data-day],[data-split],[data-unsplit],[data-sadd],[data-sdel]');
     if (x) {
       readInputs();

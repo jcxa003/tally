@@ -124,16 +124,32 @@ export function readSQLite(buffer) {
       const m = p.match(/^(?:"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|'([^']+)'|(\S+))(.*)$/s);
       if (!m) continue;
       const name = m[1] || m[2] || m[3] || m[4] || m[5];
-      cols.push({ name, ipk: /^\s*integer\s+primary\s+key/i.test(m[6] || '') });
+      const rest = m[6] || '';
+      const declType = rest.split(/\b(?:primary|not|null|default|unique|check|references|collate|constraint|autoincrement|generated)\b/i)[0].trim();
+      cols.push({ name, ipk: /^\s*integer\s+primary\s+key/i.test(rest), type: declType });
     }
     return cols;
   }
 
-  const tables = {};
+  const tables = {}, master = [];
   walk(1, (rowid, rec) => {
-    const [type, name, , rootpage, sql] = rec;
+    const [type, name, tbl_name, rootpage, sql] = rec;
+    master.push({ rowid: Number(rowid), type, name, tbl_name, rootpage, sql });
     if (type === 'table' && sql && rootpage) tables[name] = { root: rootpage, cols: columnsFromSQL(sql) };
   });
+  // Raw records in rowid order, for copying tables byte for byte.
+  function rawRows(name) {
+    const t = tables[name]; if (!t) return [];
+    const out = [];
+    (function w(pageNo, depth) {
+      if (depth > 40) return;
+      const s = pageStart(pageNo), hdr = pageNo === 1 ? s + 100 : s, type = bytes[hdr], n = dv.getUint16(hdr + 3);
+      if (type === 0x0d) for (let i = 0; i < n; i++) { const { rowid, data } = payloadOf(s + dv.getUint16(hdr + 8 + i * 2)); out.push({ rowid, data: data.slice() }); }
+      else if (type === 0x05) { for (let i = 0; i < n; i++) w(dv.getUint32(s + dv.getUint16(hdr + 12 + i * 2)), depth + 1); w(dv.getUint32(hdr + 8), depth + 1); }
+    })(t.root, 0);
+    return out;
+  }
+  const header = { pageSize, userVersion: dv.getUint32(60), appId: dv.getUint32(68), schemaCookie: dv.getUint32(40), encoding: enc };
 
   function rows(name) {
     const t = tables[name];
@@ -150,5 +166,5 @@ export function readSQLite(buffer) {
     });
     return out;
   }
-  return { tableNames: Object.keys(tables), rows };
+  return { tableNames: Object.keys(tables), rows, rawRows, master, header, columns: n => tables[n]?.cols || [] };
 }
