@@ -1,0 +1,169 @@
+import { S, loadState, onChange, runRecurring, settings, persistDevice, sha256, all, debounce, thisMonth, today } from './core.js';
+import { $, $$, esc, icon, actions, toast, applyTheme, closeAllSheets, sheetOpen } from './ui.js';
+import { UI, setRerender, viewDaily, viewStats, viewGoals, viewAccounts, inboxCount, openTxForm, openInbox } from './views.js';
+import { viewSettings, setSettingsRerender, settingsTitle, inputActions, changeActions, viewWelcome, connect } from './settings.js';
+import { syncNow, onSync, syncState, isConfigured, parseConnect } from './sync.js';
+
+const TABS = [['daily', 'Daily', 'calendar'], ['stats', 'Stats', 'chart'], ['goals', 'Goals', 'target'], ['accounts', 'Accounts', 'wallet']];
+
+function shell() {
+  $('#app').innerHTML = `<div class="shell">
+    <nav class="rail" aria-label="Main"><div class="brand"><img src="icons/icon.svg" alt="" width="32" height="32" style="border-radius:9px">Tally</div>
+      <button class="btn primary btn-add" data-act="newTx">${icon('plus')} New transaction</button>
+      ${TABS.map(([r, l, i]) => `<button class="railbtn" data-act="go" data-r="${r}">${icon(i)}${l}</button>`).join('')}
+      <button class="railbtn" data-act="inbox">${icon('inbox')}To review<span class="badge" data-inbox-badge hidden></span></button>
+      <span class="spacer"></span>
+      <button class="railbtn" data-act="go" data-r="settings">${icon('gear')}Settings</button></nav>
+    <div class="main"><header class="topbar" id="topbar"></header><main class="content" id="view" tabindex="-1"></main></div>
+    <nav class="bottomnav" aria-label="Main">${TABS.map(([r, l, i]) => `<button class="navbtn" data-act="go" data-r="${r}">${icon(i)}${l}</button>`).join('')}</nav>
+    <button class="fab" data-act="newTx" aria-label="New transaction">${icon('plus')}</button></div>`;
+}
+
+function topbar() {
+  const r = UI.route;
+  const [base, sub] = r.split('/');
+  const n = inboxCount();
+  const syncBtn = isConfigured() ? `<button class="iconbtn" data-act="syncTap" aria-label="Sync status: ${esc(syncState.status)}" title="${esc(syncState.status === 'error' ? syncState.lastError : 'Sync now')}">${icon('cloud')}<span class="sync-dot sync-${syncState.status}"></span></button>` : '';
+  if (base === 'settings') {
+    return `${sub ? `<button class="iconbtn" data-act="go" data-r="settings" aria-label="Back">${icon('chevL')}</button>` : ''}<h1>${esc(settingsTitle(sub))}</h1>${syncBtn}`;
+  }
+  const title = { daily: 'Daily', stats: 'Stats', goals: 'Goals', accounts: 'Net worth' }[base] || 'Tally';
+  return `<h1>${title}</h1>
+    ${base === 'daily' ? `<button class="iconbtn" data-act="search" aria-label="Search">${icon('search')}</button>` : ''}
+    ${syncBtn}
+    <button class="iconbtn hide-desk" data-act="inbox" aria-label="To review${n ? `, ${n} waiting` : ''}">${icon('inbox')}${n ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</button>
+    <button class="iconbtn hide-desk" data-act="go" data-r="settings" aria-label="Settings">${icon('gear')}</button>`;
+}
+
+let lastRoute = '';
+export function render() {
+  if (!S.db.settings.onboarded && !all('transactions').length && !isConfigured()) {
+    $('#app').innerHTML = `<main id="view">${viewWelcome()}</main>`;
+    lastRoute = '__welcome';
+    return;
+  }
+  if (!$('.shell')) shell();
+  const r = UI.route, [base, sub] = r.split('/');
+  const view = $('#view');
+  const keepScroll = lastRoute === r ? window.scrollY : 0;
+  $('#topbar').innerHTML = topbar();
+  view.innerHTML = base === 'stats' ? viewStats() : base === 'goals' ? viewGoals() : base === 'accounts' ? viewAccounts() : base === 'settings' ? viewSettings(sub) : viewDaily();
+  $$('[data-act="go"][data-r]').forEach(b => { if (b.closest('.rail,.bottomnav')) b.toggleAttribute('aria-current', false); });
+  $$('.rail [data-r], .bottomnav [data-r]').forEach(b => { if (b.dataset.r === base) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const n = inboxCount();
+  $$('[data-inbox-badge]').forEach(b => { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; });
+  if (lastRoute !== r) { window.scrollTo(0, 0); } else window.scrollTo(0, keepScroll);
+  lastRoute = r;
+}
+const rerender = debounce(render, 16);
+setRerender(render);
+setSettingsRerender(render);
+
+// ---------- Routing ----------
+function route() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const conn = parseConnect(location.hash);
+  if (conn) { history.replaceState(null, '', location.pathname + '#/settings/sync'); UI.route = 'settings/sync'; render(); connect(conn).then(ok => { if (ok) { if (!S.db.settings.onboarded) { S.db.settings.onboarded = true; } render(); } }); return; }
+  const [path, query] = h.split('?');
+  UI.route = path && !path.startsWith('connect') ? path : 'daily';
+  closeAllSheets();
+  render();
+  if (query && /new=1/.test(query) && S.db.settings.onboarded) { history.replaceState(null, '', '#/' + UI.route); setTimeout(() => openTxForm(), 100); }
+}
+window.addEventListener('hashchange', route);
+actions.go = el => { const r = el.dataset.r; if (location.hash === '#/' + r) render(); else location.hash = '#/' + r; };
+actions.syncTap = async () => { if (syncState.status === 'error') { location.hash = '#/settings/sync'; return; } await syncNow('tap'); toast(syncState.status === 'ok' ? 'Synced' : syncState.lastError || 'Offline'); };
+
+// ---------- Event delegation ----------
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-act]');
+  if (!a || a.disabled) return;
+  const fn = actions[a.dataset.act];
+  if (fn) { if (a.tagName === 'A') e.preventDefault(); fn(a, e); }
+});
+document.addEventListener('input', e => { const a = e.target.closest('[data-act-input]'); if (a) inputActions[a.dataset.actInput]?.(a, e); });
+document.addEventListener('change', e => { const a = e.target.closest('[data-act-change]'); if (a) changeActions[a.dataset.actChange]?.(a, e); });
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,select') || sheetOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'n') { e.preventDefault(); openTxForm(); }
+  if (e.key === '/') { e.preventDefault(); actions.search(); }
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && ['daily', 'stats'].includes(UI.route)) actions.month({ dataset: { d: e.key === 'ArrowLeft' ? '-1' : '1' } });
+});
+
+// Tooltips for chart marks
+let tip;
+document.addEventListener('pointerover', e => {
+  const t = e.target.closest('[data-tip]');
+  if (!t) { tip?.remove(); tip = null; return; }
+  tip ||= document.body.appendChild(Object.assign(document.createElement('div'), { className: 'tip' }));
+  tip.textContent = t.dataset.tip;
+  const r = t.getBoundingClientRect();
+  tip.style.left = r.left + r.width / 2 + 'px';
+  tip.style.top = Math.max(30, r.top + 20) + 'px';
+});
+document.addEventListener('focusin', e => { const t = e.target.closest?.('[data-tip]'); if (t) t.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); });
+document.addEventListener('scroll', () => { tip?.remove(); tip = null; }, { passive: true });
+
+// ---------- Lock ----------
+let lockedAt = 0;
+async function showLock() {
+  if (!S.device.pinHash || $('.lock')) return;
+  const el = document.createElement('div');
+  el.className = 'lock';
+  let pin = '';
+  el.innerHTML = `<div class="lockbox"><div style="font-size:30px">🔒</div><h2 style="margin:8px 0 0">Enter your PIN</h2><div class="pin-dots" aria-hidden="true">${'<i></i>'.repeat(4)}</div>
+    <div class="pinpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button data-k="${k}" aria-label="${k === '⌫' ? 'Delete' : k}">${k}</button>`).join('')}</div>
+    <button class="btn ghost" data-ok style="margin-top:14px">Unlock</button></div>`;
+  document.body.appendChild(el);
+  const dots = () => { const d = el.querySelector('.pin-dots'); d.innerHTML = Array.from({ length: Math.max(4, pin.length) }, (_, i) => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join(''); };
+  const tryPin = async () => {
+    if ((await sha256('tally:' + pin)) === S.device.pinHash) { el.remove(); return; }
+    if (pin.length >= 8 || e_submit) { el.querySelector('.lockbox').classList.add('shake'); setTimeout(() => el.querySelector('.lockbox')?.classList.remove('shake'), 400); pin = ''; dots(); }
+  };
+  let e_submit = false;
+  const press = async k => { if (k === '⌫') pin = pin.slice(0, -1); else if (pin.length < 8) pin += k; dots(); e_submit = false; if (pin.length >= 4) await tryPin(); };
+  el.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k); if (e.target.closest('[data-ok]')) { e_submit = true; tryPin(); } });
+  const kd = e => { if (!document.body.contains(el)) { document.removeEventListener('keydown', kd); return; } if (/^\d$/.test(e.key)) press(e.key); if (e.key === 'Backspace') press('⌫'); if (e.key === 'Enter') { e_submit = true; tryPin(); } };
+  document.addEventListener('keydown', kd);
+}
+
+// ---------- Sync scheduling ----------
+const autoSync = debounce(() => syncNow('change'), 4000);
+onChange(info => {
+  rerender();
+  if (!info.fromSync && isConfigured()) autoSync();
+});
+onSync(() => { const tb = $('#topbar'); if (tb && !UI.route.startsWith('settings/sync')) tb.innerHTML = topbar(); else rerender(); });
+window.addEventListener('tally:recurring', () => { const n = runRecurring(); if (n) toast(`Logged ${n} repeating entr${n === 1 ? 'y' : 'ies'}`); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { lockedAt = Date.now(); persistDevice(); return; }
+  if (S.device.pinHash && lockedAt && Date.now() - lockedAt > 5 * 60e3) showLock();
+  if (UI.month !== thisMonth() && UI.route === 'daily' && UI.selDay < today() && Date.now() - lockedAt > 6 * 3600e3) { UI.month = thisMonth(); UI.selDay = today(); }
+  const n = runRecurring(); if (n) toast(`Logged ${n} repeating entr${n === 1 ? 'y' : 'ies'}`);
+  syncNow('focus');
+});
+window.addEventListener('online', () => syncNow('online'));
+setInterval(() => { if (document.visibilityState === 'visible') syncNow('interval'); }, 3 * 60e3);
+
+// ---------- Boot ----------
+async function boot() {
+  await loadState();
+  applyTheme();
+  if (S.device.pinHash) showLock();
+  route();
+  const n = runRecurring();
+  if (n) toast(`Logged ${n} repeating entr${n === 1 ? 'y' : 'ies'}`);
+  if (isConfigured()) syncNow('boot');
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      const announce = w => toast('A new version of Tally is ready', { action: 'Reload', timeout: 15000, onAction: () => w.postMessage('skip') });
+      if (reg.waiting && navigator.serviceWorker.controller) announce(reg.waiting);
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) announce(w); }); });
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+    } catch {}
+  }
+}
+window.__tally = { S, syncNow, openInbox };
+boot();
