@@ -9,7 +9,7 @@ import { syncState, syncNow, isConfigured, testConnection, newSecret, connectLin
 import { editRecurring, openInbox, catLabel } from './views.js';
 import { categoriesHTML } from './cats.js';
 import { editImage } from './imgedit.js';
-import { openBudgets } from './stats.js';
+import { openBudgets } from './budgets.js';
 
 let rerender = () => {};
 export const setSettingsRerender = fn => { rerender = fn; };
@@ -20,7 +20,7 @@ export const settingsTitle = page => ({ appearance: 'Appearance', categories: 'C
 export function viewSettings(page) {
   const pages = { appearance, categories, currencies, rules, notifications, sync: syncPage, import: importPage, export: exportPage, security, general };
   // Budgets and repeating entries now live where they're used.
-  if (page === 'budgets') { setTimeout(() => { location.hash = '#/stats'; setTimeout(openBudgets, 60); }); return ''; }
+  if (page === 'budgets') { setTimeout(() => { location.hash = '#/goals'; setTimeout(openBudgets, 60); }); return ''; }
   if (page === 'recurring') { setTimeout(() => { location.hash = '#/goals'; }); return ''; }
   if (page && pages[page]) return pages[page]();
   const ss = syncState.status;
@@ -37,7 +37,7 @@ export function viewSettings(page) {
     ${group('Your data', item('import', '📥', 'Import', 'Money Manager backup, bank statements, Tally backup')
       + item('export', '📤', 'Export & backup', 'CSV, Excel, full backup file')
       + item('security', '🔒', 'App lock', S.device.pinHash ? 'PIN lock is on' : 'Protect Tally with a PIN'))}
-    <p class="small muted settings-note">Looking for budgets, goals, bills or accounts? They now live on their own tabs: <button class="link" data-act="openBudgets">Budgets</button> are on Stats, bills and repeating entries on <button class="link" data-act="go" data-r="goals">Goals</button>, and accounts on <button class="link" data-act="go" data-r="accounts">Accounts</button>.</p></div>`;
+    <p class="small muted settings-note">Looking for budgets, goals, bills or accounts? They now live on their own tabs: budgets, goals, bills and repeating entries are on <button class="link" data-act="go" data-r="goals">Plan</button>, and accounts on <button class="link" data-act="go" data-r="accounts">Accounts</button>.</p></div>`;
 }
 function timeAgo(ms) { const s = (Date.now() - ms) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; return new Date(ms).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }); }
 

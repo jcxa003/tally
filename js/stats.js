@@ -5,6 +5,7 @@ import {
 } from './core.js';
 import { esc, icon, actions, openSheet, closeSheet, toast, $, $$, themeColors, activeThemeId } from './ui.js';
 import { UI, txRow, catOf, catEmoji, rerenderView } from './views.js';
+import { budgetStatus } from './budgets.js';
 
 // Validated categorical palette (8 slots, fixed order). Slot 8 is unused: an 8th+ category folds into "Other".
 const PAL = {
@@ -42,6 +43,7 @@ actions.statsNav = el => {
   rerenderView();
 };
 actions.statsType = el => { UI.statsType = el.dataset.t; rerenderView(); };
+actions.statsAllCats = () => { UI.statsAllCats = !UI.statsAllCats; rerenderView(); };
 actions.statsView = el => { UI.statsView = el.dataset.v; rerenderView(); };
 actions.gotoMonth = el => { UI.month = el.dataset.m; UI.statsPeriod = 'month'; rerenderView(); };
 
@@ -72,22 +74,23 @@ export function viewStats() {
     <div class="kpi"><div class="k">${perLabel}</div><div class="v num">${fmt(perVal)}</div></div>
     <div class="kpi"><div class="k">Biggest category</div><div class="v">${top ? `${esc(top.cat ? catEmoji(top.cat) : '❔')} ${esc(top.cat ? top.cat.name : 'Uncategorised')}` : '–'}</div>${top ? `<div class="s num">${fmt(top.total)} · ${Math.round(top.total / total * 100)}%</div>` : ''}</div></div>`;
 
-  // Budget hero (month view only)
-  const budgets = Object.fromEntries(all('budgets').map(b => [b.categoryId || '_total', b.amount]));
+  // Budget summary (month view only). Limits include any rolled-over amount.
+  const bst = budgetStatus(UI.month);
+  const budgets = Object.fromEntries(bst.cats.map(b => [b.key, b.limit]));
+  if (bst.total) budgets._total = bst.total.limit;
   let hero = '';
   if (type === 'expense' && !isYear()) {
-    const tb = budgets._total || Object.entries(budgets).filter(([k]) => k !== '_total').reduce((s, [, v]) => s + Number(v || 0), 0);
-    if (tb > 0) {
-      const mk = UI.month, days = daysInMonth(mk), isCur = mk === thisMonth();
-      const dayN = isCur ? parseYMD(today()).getDate() : (mk < thisMonth() ? days : 0);
-      const pace = days ? dayN / days : 0, pct = total / tb, left = tb - total;
+    const t = bst.total;
+    if (t && t.limit > 0) {
+      const { isCur, pace, days, dayN } = bst;
+      const pct = total / t.limit, left = t.limit - total;
       const perDay = isCur && left > 0 ? left / (days - dayN + 1) : 0;
-      const status = pct > 1 ? `<span class="pill warn">⚠ Over by ${fmt(total - tb)}</span>` : total > tb * pace * 1.1 && isCur ? `<span class="pill warn">⚠ Ahead of pace</span>` : `<span class="pill">✓ On track</span>`;
-      hero = `<section class="card pad budget-hero"><div class="row"><div class="grow"><div class="muted small">${budgets._total ? 'Monthly budget' : 'Sum of category budgets'}</div>
-        <div class="big num">${fmt(total)} <span class="muted" style="font-size:15px;font-weight:600">of ${fmt(tb)}</span></div></div>${status}</div>
+      const status = pct > 1 ? `<span class="pill warn">⚠ Over by ${fmt(total - t.limit)}</span>` : total > t.limit * pace * 1.1 && isCur ? `<span class="pill warn">⚠ Ahead of pace</span>` : `<span class="pill">✓ On track</span>`;
+      hero = `<section class="card pad budget-hero"><div class="row"><div class="grow"><div class="muted small">${t.implied ? 'All category budgets' : 'Monthly budget'}${t.carry && Math.abs(t.carry) >= 0.005 ? ` · ${fmt(t.carry, mainCur(), { sign: true })} rolled over` : ''}</div>
+        <div class="big num">${fmt(total)} <span class="muted" style="font-size:15px;font-weight:600">of ${fmt(t.limit)}</span></div></div>${status}</div>
         <div class="meter" role="img" aria-label="${Math.round(pct * 100)}% of budget used"><div class="fill ${pct > 1 ? 'over' : ''}" style="width:${Math.min(100, pct * 100)}%"></div>${isCur ? `<div class="pace" style="left:${pace * 100}%" title="Where you'd be at an even pace"></div>` : ''}</div>
-        <div class="row"><div class="small muted grow">${left >= 0 ? `${fmt(left)} left${isCur ? ` · about ${fmt(perDay)} a day for the rest of the month` : ''}` : `${fmt(-left)} over budget`}</div><button class="btn sm" data-act="openBudgets">${icon('edit')} Edit budgets</button></div></section>`;
-    } else hero = `<section class="card pad row"><span style="font-size:24px">🎯</span><div class="grow"><b>Set a monthly budget</b><div class="small muted">See how much is left each month, overall or per category.</div></div><button class="btn sm primary" data-act="openBudgets">Set budgets</button></section>`;
+        <div class="row"><div class="small muted grow">${left >= 0 ? `${fmt(left)} left${isCur ? ` · about ${fmt(perDay)} a day for the rest of the month` : ''}` : `${fmt(-left)} over budget`}</div><button class="btn sm" data-act="go" data-r="goals">All budgets</button></div></section>`;
+    } else hero = `<section class="card pad row"><span style="font-size:24px">🎯</span><div class="grow"><b>Set a monthly budget</b><div class="small muted">Budgets live on the Plan tab. See how much is left each month, overall or per category.</div></div><button class="btn sm primary" data-act="openBudgets">Set budgets</button></section>`;
   }
 
   // Breakdown
@@ -96,23 +99,25 @@ export function viewStats() {
   let body;
   if (!br.length) body = `<div class="empty"><div class="big">📊</div><b>No ${word} in ${esc(periodLabel())}</b><p>Pick another ${isYear() ? 'year' : 'month'}, or add a transaction.</p></div>`;
   else if (view === 'donut') body = donut(br, total, type);
-  else body = `<ul class="bars">${br.map(x => {
+  else body = `<ul class="bars">${(UI.statsAllCats || br.length <= 7 ? br : br.slice(0, 6)).map(x => {
     const b = x.cat && budgets[x.cat.id] ? budgets[x.cat.id] * scale : 0;
     const ratio = b ? x.total / b : x.total / br[0].total;
     return `<li><button class="bar-row" data-act="catDetail" data-id="${esc(x.id)}">
       <span class="ico">${esc(x.cat ? catEmoji(x.cat) : '❔')}</span><span class="name">${esc(x.cat ? x.cat.name : 'Uncategorised')}</span><span class="val num">${fmt(x.total)}</span>
       <span class="track"><span class="fill ${b && x.total > b ? 'over' : ''}" style="width:${Math.min(100, ratio * 100)}%"></span></span>
       <span class="meta"><span>${Math.round((x.total / total) * 100)}% of ${word}</span><span>${b ? (x.total > b ? `⚠ ${fmt(x.total - b)} over ${fmt(b)}` : `${fmt(b - x.total)} left of ${fmt(b)}`) : ''}</span></span></button></li>`;
-  }).join('')}</ul>`;
+  }).join('')}</ul>${br.length > 7 ? `<button class="btn sm showall" data-act="statsAllCats">${UI.statsAllCats ? 'Show fewer' : `Show all ${br.length} categories`}</button>` : ''}`;
   const breakdownCard = `<section class="card"><div class="cardhead"><h3>${type === 'expense' ? 'Spending' : 'Income'} by category</h3>
     <div class="seg sm" role="group" aria-label="Chart type"><button data-act="statsView" data-v="list" aria-pressed="${view === 'list'}">Bars</button><button data-act="statsView" data-v="donut" aria-pressed="${view === 'donut'}">Donut</button></div></div>${body}</section>`;
 
-  // Right column charts
-  const right = [];
-  if (!isYear() && type === 'expense') right.push(paceCard(budgets));
-  right.push(trendCard(type));
-  right.push(cashFlowCard());
-  return head + kpis + `<div class="statgrid"><div class="stack">${hero}${breakdownCard}</div><div class="stack">${right.join('')}</div></div>`;
+  // Aligned grid: budget summary across the top, then cards in pairs of similar height.
+  // Cards in a row share one height; an unpaired last card spans the full width.
+  const cards = [breakdownCard];
+  if (!isYear() && type === 'expense') cards.push(paceCard(budgets));
+  cards.push(trendCard(type));
+  cards.push(cashFlowCard());
+  const odd = cards.length % 2 === 1;
+  return head + kpis + `<div class="statgrid2">${hero ? hero.replace('<section class="card', '<section class="span2 card') : ''}${cards.map((c, i) => (odd && i === cards.length - 1 ? c.replace('<section class="card', '<section class="span2 card') : c)).join('')}</div>`;
 }
 
 // ---------- Donut ----------
@@ -167,8 +172,8 @@ function paceCard(budgets) {
   { const curLow = yc >= yp; let hi = Math.min(yc, yp), lo = Math.max(yc, yp); const floor = H - B - 24;
     if (lo - hi < 58) lo = hi + 58; if (lo > floor) { lo = floor; hi = Math.min(hi, lo - 58); }
     if (curLow) { yc = lo; yp = hi; } else { yp = lo; yc = hi; } }
-  s += `<text class="val" x="${x(curShown.length || 1) + 10}" y="${yc - 2}">${esc(fmtShort(lastCur))}</text><text class="lbl" x="${x(curShown.length || 1) + 10}" y="${yc + 16}">This month</text>`;
-  s += `<text class="lbl" x="${x(days) + 8}" y="${yp - 2}" style="font-weight:600">${esc(fmtShort(lastPrev))}</text><text class="lbl" x="${x(days) + 8}" y="${yp + 16}">Last month</text>`;
+  s += `<text class="val" x="${x(curShown.length || 1) + 10}" y="${yc - 2}">${esc(fmtShort(lastCur))}</text><text class="lbl" x="${x(curShown.length || 1) + 10}" y="${yc + 20}">This month</text>`;
+  s += `<text class="lbl" x="${x(days) + 8}" y="${yp - 2}" style="font-weight:600">${esc(fmtShort(lastPrev))}</text><text class="lbl" x="${x(days) + 8}" y="${yp + 20}">Last month</text>`;
   [1, 8, 15, 22, days].forEach(d => { s += `<text class="lbl" x="${x(d)}" y="${H - 8}" text-anchor="middle">${d}</text>`; });
   const step = (W - L - Rm) / (days - 1);
   for (let d = 1; d <= days; d++) s += `<rect x="${x(d) - step / 2}" y="0" width="${step}" height="${H - B}" fill="transparent" data-tip="Day ${d}: ${d <= upto ? 'this month ' + esc(fmt(cur[d - 1])) + ' · ' : ''}last month ${esc(fmt(prev[Math.min(d, prev.length) - 1] || 0))}"/>`;
@@ -246,34 +251,3 @@ actions.catDetail = el => {
       <div class="card" style="box-shadow:none;border:1px solid var(--line)"><ul class="txlist">${list.map(t => txRow(t, { showDate: true })).join('') || '<li class="empty">Nothing in this period.</li>'}</ul></div>`,
   });
 };
-
-// ---------- Budgets editor (sheet) ----------
-function avgByCat() {
-  const months = [1, 2, 3].map(i => addMonths(thisMonth(), -i)), avg = {};
-  for (const m of months) for (const t of monthTx(m)) if (t.type === 'expense') { const c = topCat(t.categoryId); if (c) avg[c.id] = (avg[c.id] || 0) + txMain(t) / 3; avg._total = (avg._total || 0) + txMain(t) / 3; }
-  return avg;
-}
-actions.openBudgets = () => openBudgets();
-export function openBudgets() {
-  const cats = catsOf('expense');
-  const b = Object.fromEntries(all('budgets').map(x => [x.categoryId || '_total', x]));
-  const avg = avgByCat();
-  const field = (key, emoji, name) => `<div class="accrow"><span class="ico">${esc(emoji)}</span><div class="grow"><div style="font-weight:600">${esc(name)}</div><div class="small muted">${avg[key] ? `Avg last 3 months: ${fmt(avg[key])}` : 'No recent spending'}</div></div>
-    <input class="input num" style="width:130px" inputmode="decimal" placeholder="No limit" data-budget="${esc(key)}" value="${b[key] ? b[key].amount : ''}" aria-label="Monthly budget for ${esc(name)}"></div>`;
-  const el = openSheet({
-    title: 'Monthly budgets', wide: true,
-    body: `<p class="muted small" style="margin-top:0">Limits in ${esc(mainCur())} per month. Leave a box empty for no limit.</p>
-      <div class="card" style="box-shadow:none;border:1px solid var(--line);margin-bottom:12px">${field('_total', '🧮', 'All spending')}</div>
-      <div class="card" style="box-shadow:none;border:1px solid var(--line)">${cats.map(c => field(c.id, c.emoji || '🏷️', c.name)).join('')}</div>`,
-    foot: `<button class="btn" data-fill>Fill from my averages</button><button class="btn primary" data-save>Save budgets</button>`,
-  });
-  el.querySelector('[data-fill]').onclick = () => { $$('[data-budget]', el).forEach(i => { const v = avg[i.dataset.budget]; if (v && !i.value) i.value = Math.ceil(v / 10) * 10; }); toast('Filled empty boxes with your 3-month averages, rounded up'); };
-  el.querySelector('[data-save]').onclick = () => {
-    for (const i of $$('[data-budget]', el)) {
-      const key = i.dataset.budget, v = parseFloat(i.value.replace(/,/g, ''));
-      if (v > 0) { if (!b[key] || b[key].amount !== v) put('budgets', { ...(b[key] || {}), categoryId: key === '_total' ? null : key, amount: v }, { silent: true }); }
-      else if (b[key]) del('budgets', b[key].id, { silent: true });
-    }
-    changed({ coll: 'budgets' }); closeSheet(); toast('Budgets saved');
-  };
-}

@@ -1,11 +1,12 @@
-// Goals tab: net worth goal, savings goals, and bills & repeating entries.
+// Plan tab: budgets, net worth goal, savings goals, and bills & repeating entries.
+import { budgetsSection } from './budgets.js';
 import { S, all, get, put, del, undelete, settings, setSettings, today, thisMonth, addMonths, daysInMonth, monthLabel, dayLabel, mainCur, fmt, fmtShort, netWorth, accountsSorted, advanceDate, txs } from './core.js';
 import { esc, icon, actions, openSheet, closeSheet, toast, confirmDialog, $, $$ } from './ui.js';
 import { goalSaved } from './io.js';
 import { txRow, catOf } from './views.js';
 
 export function viewGoals() {
-  return `<div class="goals-page">${netWorthGoalCard()}${savingsGoals()}${billsSection()}</div>`;
+  return `<div class="goals-page">${budgetsSection()}<div class="sectionhead"><div class="grow"><h2>Net worth goal</h2></div></div>${netWorthGoalCard()}${savingsGoals()}${billsSection()}</div>`;
 }
 
 // ================= NET WORTH GOAL =================

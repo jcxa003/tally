@@ -1,6 +1,6 @@
 // Main screens: Daily, Stats, Goals, Accounts, the transaction form, review inbox and search.
 import {
-  S, all, get, raw, put, del, undelete, changed, settings, uid, ACCOUNT_TYPES, KIND_LABEL, today, nowTime, thisMonth, addMonths, daysInMonth,
+  S, all, get, raw, put, del, undelete, changed, settings, uid, persistDevice, ACCOUNT_TYPES, KIND_LABEL, today, nowTime, thisMonth, addMonths, daysInMonth,
   monthLabel, dayLabel, parseYMD, addDays, advanceDate, mainCur, rateOf, fmt, round, accCur, txMain, txs, balances, netWorth, monthTx, totals,
   topCat, categoryBreakdown, catsOf, accountsSorted, matchRule, ymd, curDecimals, fmtShort,
 } from './core.js';
@@ -24,10 +24,34 @@ export function catLabel(c) {
 export const catEmoji = c => (c?.emoji || (c?.parentId && catOf(c.parentId)?.emoji) || '🏷️');
 const signed = t => t.type === 'expense' ? -t.amount : t.amount;
 
+// Split transactions are stored as one record per category sharing a splitId, so stats and budgets
+// count each part. Lists show them back as one entry.
+export function groupSplits(list) {
+  const out = [], seen = new Map();
+  for (const t of list) {
+    if (!t.splitId) { out.push(t); continue; }
+    let g = seen.get(t.splitId);
+    if (!g) { g = { ...t, amount: 0, origAmount: t.origCurrency ? 0 : undefined, _parts: [] }; seen.set(t.splitId, g); out.push(g); }
+    g._parts.push(t);
+    g.amount = round(g.amount + (Number(t.amount) || 0), accCur(t.accountId));
+    if (t.origCurrency) g.origAmount = round(g.origAmount + (Number(t.origAmount) || 0), t.origCurrency);
+  }
+  for (const g of seen.values()) { g._parts.sort((a, b) => (a.splitIdx ?? 0) - (b.splitIdx ?? 0)); g.id = g._parts[0].id; if (g._parts.length === 1) delete g._parts; }
+  return out;
+}
+export const splitPartsOf = t => (t?.splitId ? txs().filter(x => x.splitId === t.splitId).sort((a, b) => (a.splitIdx ?? 0) - (b.splitIdx ?? 0)) : []);
+
 export function txRow(t, { showDate = false } = {}) {
   const cur = accCur(t.accountId);
   let ico, title, sub, amt, cls = t.type;
-  if (t.type === 'transfer') {
+  if (t._parts) {
+    const names = [...new Set(t._parts.map(p => topCat(p.categoryId)?.name || 'Uncategorised'))];
+    ico = `<span class="ico split">${esc(catEmoji(catOf(t._parts[0].categoryId)))}<i>${t._parts.length}</i></span>`;
+    title = t.note || 'Split';
+    sub = [names.slice(0, 3).join(' + ') + (names.length > 3 ? ' …' : ''), accName(t.accountId)].join(' · ');
+    amt = fmt(signed(t), cur, { sign: true });
+    cls = t.type === 'expense' ? 'exp' : 'inc';
+  } else if (t.type === 'transfer') {
     ico = `<span class="ico t">${icon('arrows')}</span>`;
     title = t.note || 'Transfer';
     sub = `${accName(t.accountId)} → ${accName(t.toAccountId)}`;
@@ -42,7 +66,7 @@ export function txRow(t, { showDate = false } = {}) {
     const c = catOf(t.categoryId);
     ico = `<span class="ico">${esc(catEmoji(c))}</span>`;
     title = t.note || catLabel(c);
-    sub = [t.note ? catLabel(c) : '', accName(t.accountId)].filter(Boolean).join(' · ');
+    sub = [t.note ? catLabel(c) : '', t.splitId ? 'part of a split' : '', accName(t.accountId)].filter(Boolean).join(' · ');
     amt = fmt(signed(t), cur, { sign: true });
     cls = t.type === 'expense' ? 'exp' : 'inc';
   }
@@ -50,7 +74,7 @@ export function txRow(t, { showDate = false } = {}) {
   const orig = t.origCurrency ? `<div class="orig num">${fmt(t.origAmount, t.origCurrency)}</div>` : '';
   const sched = t._scheduled ? ' style="opacity:.6"' : '';
   return `<li><button class="tx" ${t._scheduled ? `data-act="editRecurring" data-id="${esc(t.recurringId)}"` : `data-act="editTx" data-id="${esc(t.id)}"`}${sched}>${ico}
-    <div class="main-l"><div class="title">${esc(title)}${t._scheduled ? ' <span class="pill">Scheduled</span>' : t.recurringId ? ` <span class="muted" title="Repeats">${icon('repeat', 'tiny')}</span>` : ''}</div><div class="sub">${esc(sub)}</div></div>
+    <div class="main-l"><div class="title">${esc(title)}${t._parts ? ' <span class="pill">Split</span>' : ''}${t._scheduled ? ' <span class="pill">Scheduled</span>' : t.recurringId ? ` <span class="muted" title="Repeats">${icon('repeat', 'tiny')}</span>` : ''}</div><div class="sub">${esc(sub)}</div></div>
     <div class="right"><div class="amt num ${cls}">${amt}</div>${orig}</div></button></li>`;
 }
 
@@ -147,7 +171,7 @@ function dayGroup(d, list, inPanel = false) {
   const tt = totals(items.filter(x => !x._scheduled));
   const inner = `<div class="dayhead"><span>${esc(dayLabel(d, { weekday: inPanel ? 'long' : 'short', day: 'numeric', month: inPanel ? 'long' : 'short' }))}</span>
     <span class="small num">${tt.income ? `<span class="inc">${fmt(tt.income)}</span>` : ''} ${tt.expense ? `<span class="exp">${fmt(-tt.expense)}</span>` : ''}</span></div>
-    <ul class="txlist">${items.map(x => txRow(x)).join('')}</ul>`;
+    <ul class="txlist">${groupSplits(items).map(x => txRow(x)).join('')}</ul>`;
   return inPanel ? inner : `<section class="card daygroup">${inner}</section>`;
 }
 actions.selDay = el => { UI.selDay = el.dataset.d; rerender(); };
@@ -174,11 +198,99 @@ export function viewAccounts() {
       ${(() => { const g = settings().nwGoal; if (!g?.target) return `<button class="nwgoal-mini" data-act="go" data-r="goals">🏔️ <span class="grow">Set a net worth goal</span>${icon('chevR')}</button>`; const p = Math.max(0, Math.min(1, nw.total / g.target)); return `<button class="nwgoal-mini" data-act="go" data-r="goals"><span>🏔️</span><span class="grow"><span class="small">Goal ${esc(fmt(g.target))}${g.date ? ' by ' + esc(monthLabel(g.date, { month: 'short', year: 'numeric' })) : ''} · <b>${Math.round(p * 100)}%</b></span><span class="meter thin"><span class="fill" style="width:${p * 100}%"></span></span></span>${icon('chevR')}</button>`; })()}
       <div class="line-chart" style="margin-top:14px">${lineChart(months, series)}</div>
       <div class="small muted">Foreign balances use today's rates. Update investment values from each account.</div></section>
-    <div class="row" style="margin:16px 0 10px"><h2 style="margin:0" class="grow">Accounts</h2>
+    ${balanceCheckNudge()}
+    <div class="row wrap" style="margin:16px 0 10px"><h2 style="margin:0" class="grow">Accounts</h2>
       <label class="switch small"><input type="checkbox" data-act="toggleArchived" ${UI.showArchived ? 'checked' : ''}> Show archived</label>
+      <button class="btn sm" data-act="balanceCheck">⚖️ Check balances</button>
       <button class="btn sm primary" data-act="newAccount">${icon('plus')} Add</button></div>
     <div class="stack">${groupHTML || '<div class="card empty"><b>No accounts yet</b></div>'}</div>`;
 }
+// ---------- Monthly balance check ----------
+// Compare Tally's balance with what the bank shows, and fix any gap with a balance correction
+// (which never counts as income or spending). Investments use "Update value" instead.
+const checkable = () => accountsSorted().filter(a => ACCOUNT_TYPES[a.type]?.kind !== 'invest' && a.type !== 'investment');
+const monthStart = () => thisMonth() + '-01';
+export const checksDue = () => checkable().filter(a => !a.lastChecked || a.lastChecked < addDays(monthStart(), -7));
+function balanceCheckNudge() {
+  const due = checksDue();
+  if (!due.length || S.device.balCheckSnooze === thisMonth()) return '';
+  const never = due.filter(a => !a.lastChecked).length;
+  return `<section class="card pad checknudge"><div class="row wrap"><span style="font-size:26px">⚖️</span><div class="grow" style="min-width:200px"><b>Monthly balance check</b>
+    <div class="small muted">${due.length} account${due.length === 1 ? '' : 's'} ${never === due.length ? "haven't been checked yet" : 'not checked recently'}. Compare with your bank apps so small gaps don't build up. It takes about a minute.</div></div>
+    <button class="btn sm" data-act="snoozeCheck">Later</button><button class="btn sm primary" data-act="balanceCheck">Check now</button></div></section>`;
+}
+actions.snoozeCheck = () => { S.device.balCheckSnooze = thisMonth(); persistDevice(); rerender(); toast("OK, I'll remind you next month"); };
+actions.balanceCheck = () => openBalanceCheck();
+export function openBalanceCheck() {
+  const accs = checkable();
+  if (!accs.length) { toast('Add a bank, cash or card account first'); return; }
+  const lastEnd = addDays(monthStart(), -1);
+  let asOf = today();
+  const owes = a => ACCOUNT_TYPES[a.type]?.kind === 'liability';
+  // Cards and loans: people read "amount owed" as a positive number, Tally stores it as negative.
+  const shown = (a, bal) => (owes(a) ? -bal : bal);
+  const rows = () => {
+    const b = balances(asOf);
+    return accs.map(a => {
+      const bal = b[a.id] || 0;
+      return `<div class="checkrow" data-id="${esc(a.id)}"><span class="ico">${esc(a.emoji || ACCOUNT_TYPES[a.type]?.emoji || '🏦')}</span>
+        <div class="grow" style="min-width:0"><div style="font-weight:600">${esc(a.name)}</div>
+          <div class="small muted">Tally: <b class="num">${fmt(shown(a, bal), a.currency)}</b>${owes(a) ? ' owed' : ''} · ${a.lastChecked ? `checked ${esc(dayLabel(a.lastChecked, { day: 'numeric', month: 'short' }))}` : 'never checked'}</div>
+          <div class="small num diff" data-diff></div></div>
+        <div class="checkin"><input class="input num" inputmode="decimal" placeholder="${owes(a) ? 'Owed' : 'Bank shows'}" data-bank data-bal="${bal}" aria-label="${esc(a.name)}: ${owes(a) ? 'amount owed' : 'balance'} in your bank app">
+        <button type="button" class="btn sm" data-match title="The bank shows the same as Tally">✓ Same</button></div></div>`;
+    }).join('');
+  };
+  const el = openSheet({
+    title: 'Monthly balance check', wide: true,
+    body: `<p class="small muted" style="margin-top:0">Open each bank or card app and type the balance it shows. If it doesn't match, Tally adds a <b>balance correction</b> for the difference. Corrections never count as spending or income. Leave a box empty to skip that account.</p>
+      <div class="field"><span class="lab">Balances as of</span><div class="chips"><button type="button" class="chip" data-asof="${today()}" aria-pressed="true">Today</button><button type="button" class="chip" data-asof="${lastEnd}">End of ${esc(monthLabel(lastEnd.slice(0, 7), { month: 'long' }))} (from a statement)</button></div></div>
+      <div class="card flat" id="chk-rows">${rows()}</div>`,
+    foot: `<button class="btn" data-close2>Cancel</button><button class="btn primary" data-save>Save check</button>`,
+  });
+  const diffOf = row => {
+    const a = get('accounts', row.dataset.id), inp = $('[data-bank]', row), v = evalAmount(inp.value);
+    if (inp.value.trim() === '' || isNaN(v)) return null;
+    return round((owes(a) ? -v : v) - Number(inp.dataset.bal), a.currency);
+  };
+  const paint = () => $$('.checkrow', el).forEach(row => {
+    const a = get('accounts', row.dataset.id), d = diffOf(row), out = $('[data-diff]', row);
+    if (d == null) { out.textContent = ''; out.className = 'small num diff'; return; }
+    out.textContent = Math.abs(d) < 0.005 ? '✓ Matches' : `Off by ${fmt(owes(a) ? -d : d, a.currency, { sign: true })}. A correction will fix it.`;
+    out.className = 'small num diff ' + (Math.abs(d) < 0.005 ? 'ok' : 'bad');
+  });
+  el.addEventListener('input', e => { if (e.target.matches('[data-bank]')) paint(); });
+  el.addEventListener('click', e => {
+    const m = e.target.closest('[data-match]');
+    if (m) { const row = m.closest('.checkrow'), a = get('accounts', row.dataset.id), inp = $('[data-bank]', row); inp.value = round(shown(a, Number(inp.dataset.bal)), a.currency); paint(); return; }
+    const c = e.target.closest('[data-asof]');
+    if (c) {
+      const typed = {}; $$('.checkrow', el).forEach(r => { typed[r.dataset.id] = $('[data-bank]', r).value; });
+      asOf = c.dataset.asof; $$('[data-asof]', el).forEach(x => x.setAttribute('aria-pressed', x === c));
+      $('#chk-rows', el).innerHTML = rows();
+      $$('.checkrow', el).forEach(r => { $('[data-bank]', r).value = typed[r.dataset.id] || ''; });
+      paint(); return;
+    }
+    if (e.target.closest('[data-close2]')) closeSheet();
+  });
+  el.querySelector('[data-save]').onclick = () => {
+    let checked = 0; const fixes = [];
+    for (const row of $$('.checkrow', el)) {
+      const d = diffOf(row); if (d == null) continue;
+      const a = get('accounts', row.dataset.id); checked++;
+      if (Math.abs(d) >= 0.005) {
+        put('transactions', { type: 'adjust', accountId: a.id, amount: d, date: asOf, time: asOf < today() ? '23:59' : nowTime(), note: 'Balance check', source: 'check' }, { silent: true });
+        fixes.push(`${a.name} ${fmt(d, a.currency, { sign: true })}`);
+      }
+      if (!a.lastChecked || asOf > a.lastChecked) put('accounts', { ...a, lastChecked: asOf }, { silent: true });
+    }
+    if (!checked) { toast('Type at least one balance, or tap ✓ Same'); return; }
+    changed({ coll: 'transactions' });
+    closeSheet();
+    toast(fixes.length ? `Checked ${checked} account${checked === 1 ? '' : 's'} · corrected ${fixes.join(', ')}` : `Checked ${checked} account${checked === 1 ? '' : 's'} · everything matches ✓`, { timeout: 7000 });
+  };
+}
+
 function nextDay(day) {
   const t = parseYMD(today());
   let d = new Date(t.getFullYear(), t.getMonth(), Math.min(day, daysInMonth(ymd(t).slice(0, 7))));
@@ -203,7 +315,7 @@ actions.openAccount = el => openAccount(el.dataset.id);
 export function openAccount(id) {
   const a = get('accounts', id); if (!a) return;
   const bal = balances()[id] || 0;
-  const list = txs().filter(t => t.accountId === id || t.toAccountId === id).sort((x, y) => (y.date + y.time).localeCompare(x.date + x.time));
+  const list = groupSplits(txs().filter(t => t.accountId === id || t.toAccountId === id).sort((x, y) => (y.date + y.time).localeCompare(x.date + x.time)));
   const inv = a.type === 'investment';
   const el = openSheet({
     title: a.name, wide: true,
@@ -237,7 +349,10 @@ function balanceForm(a) {
     if (isNaN(v)) { toast('Enter the current balance'); return; }
     const d = round(v - bal, a.currency);
     if (!d) { closeSheet(); toast('Balance already matches'); return; }
-    put('transactions', { type: 'adjust', accountId: a.id, amount: d, date: $('#b-date', el).value || today(), time: nowTime(), note: inv ? 'Value update' : 'Balance correction', source: 'manual' });
+    const asOf = $('#b-date', el).value || today();
+    put('transactions', { type: 'adjust', accountId: a.id, amount: d, date: asOf, time: nowTime(), note: inv ? 'Value update' : 'Balance correction', source: 'manual' }, { silent: true });
+    if (!inv && (!a.lastChecked || asOf > a.lastChecked)) put('accounts', { ...a, lastChecked: asOf }, { silent: true });
+    changed({ coll: 'transactions' });
     closeSheet();
     toast(`${a.name} is now ${fmt(v, a.currency)}`);
   };
@@ -317,11 +432,20 @@ actions.editTx = el => { const t = get('transactions', el.dataset.id); if (t) op
 
 export function openTxForm({ tx = null, date, type, accountId, prefill = null, onSaved } = {}) {
   const lastAcc = S.device.lastAccount && get('accounts', S.device.lastAccount) ? S.device.lastAccount : accountsSorted()[0]?.id;
+  // Editing any part of a split opens the whole split.
+  const splitParts = tx?.splitId ? splitPartsOf(tx) : null;
+  if (splitParts?.length) {
+    const p0 = splitParts[0];
+    tx = { ...p0, amount: round(splitParts.reduce((s, p) => s + (Number(p.amount) || 0), 0), accCur(p0.accountId)) };
+    if (p0.origCurrency) tx.origAmount = round(splitParts.reduce((s, p) => s + (Number(p.origAmount) || 0), 0), p0.origCurrency);
+  }
   const f = tx ? { ...tx } : { type: type || 'expense', amount: '', accountId: accountId || lastAcc, toAccountId: '', categoryId: null, note: '', details: '', date: date || (UI.selDay && UI.route === 'daily' ? UI.selDay : today()), time: nowTime(), ...(prefill || {}) };
   if (f.type === 'transfer' && !f.toAccountId) f.toAccountId = accountsSorted().find(a => a.id !== f.accountId)?.id || '';
   f.enterCur = f.origCurrency || accCur(f.accountId);
   f.enterAmount = f.origCurrency ? f.origAmount : f.amount;
   f.repeat = 'none';
+  if (splitParts && splitParts.length > 1) f.split = splitParts.map(p => ({ categoryId: p.categoryId, amount: String(p.origCurrency ? p.origAmount : p.amount) }));
+  else if (!Array.isArray(f.split) || f.split.length < 2) f.split = null;
   let catTouched = !!f.categoryId;
   const notes = [...new Set(txs().filter(t => t.note).sort((a, b) => b.date.localeCompare(a.date)).map(t => t.note))].slice(0, 300);
 
@@ -353,7 +477,7 @@ export function openTxForm({ tx = null, date, type, accountId, prefill = null, o
       ${f.type === 'transfer' ? `<div class="field"><span class="lab">From</span><div class="chips">${accountsSorted().map(a => accChip(a, 'accountId')).join('')}</div></div>
         <div class="field"><span class="lab">To</span><div class="chips">${accountsSorted().filter(a => a.id !== f.accountId).map(a => accChip(a, 'toAccountId')).join('')}<button type="button" class="chip addchip" data-newacc="toAccountId">${icon('plus')} New account</button></div></div>
         ${toAcc && toAcc.currency !== accCur(f.accountId) ? `<label class="field"><span class="lab">Amount received in ${esc(toAcc.name)} (${esc(toAcc.currency)})</span><input class="input" id="f-toamt" inputmode="decimal" value="${esc(f.toAmount ?? '')}"></label>` : ''}`
-      : isAdj ? '' : `<div class="field"><div class="labrow"><span class="lab">Category</span><button type="button" class="link small" data-editcats>${icon('edit')} Edit categories</button></div>
+      : isAdj ? '' : f.split ? splitField(ctype) : `<div class="field"><div class="labrow"><span class="lab">Category</span><span class="labacts"><button type="button" class="link small" data-split title="Spread this amount over several categories">✂️ Split</button><button type="button" class="link small" data-editcats>${icon('edit')} Edit categories</button></span></div>
         <div class="catgrid">${top.map(c => `<button type="button" class="catbtn" data-cat="${esc(c.id)}" aria-pressed="${selTop === c.id}" title="Right-click or long-press to edit"><span class="e">${esc(c.emoji || '🏷️')}</span>${esc(c.name)}</button>`).join('')}<button type="button" class="catbtn addcat" data-newcat><span class="e">${icon('plus')}</span>New</button></div>
         ${selTop ? `<div class="chips subchips">${subs.map(c => `<button type="button" class="chip" data-cat="${esc(c.id)}" aria-pressed="${f.categoryId === c.id}">${esc(c.name)}</button>`).join('')}<button type="button" class="chip addchip" data-newsub>${icon('plus')} ${subs.length ? 'Sub' : 'Add subcategory'}</button></div>` : ''}</div>`}`;
     const right = `${recent.length ? `<div class="field"><span class="lab">Recent</span><div class="chips">${recent.map(t => `<button type="button" class="chip" data-recent="${esc(t.id)}"><span class="e">${esc(catEmoji(catOf(t.categoryId)))}</span>${esc(t.note)}</button>`).join('')}</div></div>` : ''}
@@ -362,10 +486,37 @@ export function openTxForm({ tx = null, date, type, accountId, prefill = null, o
       <div class="field"><div class="labrow"><span class="lab">Date & time</span><span class="chips"><button type="button" class="chip sm" data-day="0" aria-pressed="${f.date === today()}">Today</button><button type="button" class="chip sm" data-day="-1" aria-pressed="${f.date === addDays(today(), -1)}">Yesterday</button></span></div>
         <div class="two"><input class="input" type="date" id="f-date" value="${esc(f.date)}" aria-label="Date"><input class="input" type="time" id="f-time" value="${esc(f.time || '')}" aria-label="Time"></div></div>
       <label class="field"><span class="lab">Details (optional)</span><textarea class="input" id="f-details" rows="2" placeholder="Anything worth remembering">${esc(f.details || '')}</textarea></label>
-      ${!tx && !isAdj ? `<label class="field"><span class="lab">Repeat</span><select class="input" id="f-repeat"><option value="none">Doesn't repeat</option><option value="weekly" ${f.repeat === 'weekly' ? 'selected' : ''}>Every week</option><option value="monthly" ${f.repeat === 'monthly' ? 'selected' : ''}>Every month</option><option value="yearly" ${f.repeat === 'yearly' ? 'selected' : ''}>Every year</option></select><span class="hint">Logged for you on each date, e.g. salary or Spotify.</span></label>` : ''}
+      ${!tx && !isAdj && !f.split ? `<label class="field"><span class="lab">Repeat</span><select class="input" id="f-repeat"><option value="none">Doesn't repeat</option><option value="weekly" ${f.repeat === 'weekly' ? 'selected' : ''}>Every week</option><option value="monthly" ${f.repeat === 'monthly' ? 'selected' : ''}>Every month</option><option value="yearly" ${f.repeat === 'yearly' ? 'selected' : ''}>Every year</option></select><span class="hint">Logged for you on each date, e.g. salary or Spotify.</span></label>` : ''}
       ${tx?.recurringId ? `<p class="small muted">${icon('repeat')} Part of a repeating entry. <button type="button" class="link" data-recur="${esc(tx.recurringId)}">Edit the schedule</button></p>` : ''}`;
     return `<div class="txform"><div class="col">${left}</div><div class="col">${right}</div></div>`;
   };
+  // Split editor: one row per part, each with a category and an amount. One empty amount takes the rest.
+  function splitField(ctype) {
+    const opts = sel => catsOf(ctype).map(c => `<option value="${esc(c.id)}" ${sel === c.id ? 'selected' : ''}>${esc((c.emoji || '🏷️') + ' ' + c.name)}</option>`
+      + catsOf(ctype, c.id).map(s => `<option value="${esc(s.id)}" ${sel === s.id ? 'selected' : ''}>&nbsp;&nbsp;&nbsp;&nbsp;${esc(c.name + ' › ' + s.name)}</option>`).join('')).join('');
+    return `<div class="field"><div class="labrow"><span class="lab">Split between categories</span><span class="labacts"><button type="button" class="link small" data-unsplit>Use one category</button><button type="button" class="link small" data-editcats>${icon('edit')} Edit categories</button></span></div>
+      <div class="splits">${f.split.map((p, i) => `<div class="splitrow"><select class="input" data-scat="${i}" aria-label="Category for part ${i + 1}"><option value="">Choose a category…</option>${opts(p.categoryId)}</select>
+        <input class="input num" data-samt="${i}" inputmode="decimal" autocomplete="off" placeholder="The rest" value="${esc(p.amount ?? '')}" aria-label="Amount for part ${i + 1}">
+        <button type="button" class="iconbtn" data-sdel="${i}" aria-label="Remove part ${i + 1}" ${f.split.length <= 2 ? 'disabled' : ''}>${icon('trash')}</button></div>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><button type="button" class="chip addchip" data-sadd>${icon('plus')} Add part</button><span class="grow"></span><span class="small num" id="f-sleft"></span></div>
+      <span class="hint">Leave one amount empty and it takes whatever is left of the total.</span></div>`;
+  }
+  function updateSplitLeft() {
+    const out = $('#f-sleft', el); if (!out || !f.split) return;
+    const total = evalAmount(f.enterAmount);
+    const vals = f.split.map(p => String(p.amount ?? '').trim() === '' ? null : evalAmount(p.amount));
+    const known = vals.reduce((s, x) => s + (x > 0 ? x : 0), 0), empties = vals.filter(x => x === null).length;
+    let txt, cls = '';
+    if (isNaN(total)) { txt = `Parts add up to ${fmt(known, f.enterCur)}`; }
+    else {
+      const left = Math.round((total - known) * 100) / 100;
+      if (empties === 1 && left > 0) { txt = `${fmt(left, f.enterCur)} goes to the empty part`; cls = 'ok'; }
+      else if (Math.abs(left) < 0.005 && !empties) { txt = '✓ Adds up'; cls = 'ok'; }
+      else if (left > 0) { txt = `${fmt(left, f.enterCur)} still to assign`; cls = 'bad'; }
+      else { txt = `${fmt(-left, f.enterCur)} more than the total`; cls = 'bad'; }
+    }
+    out.textContent = txt; out.className = 'small num ' + cls;
+  }
 
   const el = openSheet({
     title: tx ? 'Edit transaction' : 'New transaction', body: body(), wide: 'x',
@@ -379,6 +530,10 @@ export function openTxForm({ tx = null, date, type, accountId, prefill = null, o
     if (g('#f-toamt')) f.toAmount = g('#f-toamt').value;
     f.note = g('#f-note')?.value ?? f.note; f.date = g('#f-date')?.value || f.date; f.time = g('#f-time')?.value ?? f.time; f.details = g('#f-details')?.value ?? f.details;
     if (g('#f-repeat')) f.repeat = g('#f-repeat').value;
+    if (f.split) {
+      $$('[data-scat]', el).forEach(s => { if (f.split[+s.dataset.scat]) f.split[+s.dataset.scat].categoryId = s.value || null; });
+      $$('[data-samt]', el).forEach(s => { if (f.split[+s.dataset.samt]) f.split[+s.dataset.samt].amount = s.value; });
+    }
   };
   const redraw = () => { readInputs(); const y = $('.sheet-body', el).scrollTop; el.setBody(body()); $('.sheet-body', el).scrollTop = y; bindInputs(); };
   const convertCharged = () => {
@@ -395,7 +550,7 @@ export function openTxForm({ tx = null, date, type, accountId, prefill = null, o
     const note = $('#f-note', el)?.value || '';
     const r = matchRule(note);
     const hint = $('#f-rulehint', el);
-    if (r && !catTouched && f.type !== 'transfer' && r.categoryId && catOf(r.categoryId)?.type === f.type) {
+    if (r && !catTouched && !f.split && f.type !== 'transfer' && r.categoryId && catOf(r.categoryId)?.type === f.type) {
       f.categoryId = r.categoryId;
       if (r.accountId && get('accounts', r.accountId)) f.accountId = r.accountId;
       redraw();
@@ -407,6 +562,9 @@ export function openTxForm({ tx = null, date, type, accountId, prefill = null, o
     $('#f-cur', el)?.addEventListener('change', () => { readInputs(); convertCharged(); redraw(); convertCharged(); });
     $('#f-note', el)?.addEventListener('change', applyRule);
     $('#f-note', el)?.addEventListener('input', debounceRule);
+    $('#f-amt', el)?.addEventListener('input', updateSplitLeft);
+    $$('[data-samt],[data-scat]', el).forEach(i => i.addEventListener('input', () => { readInputs(); updateSplitLeft(); }));
+    updateSplitLeft();
   }
   let rt; const debounceRule = () => { clearTimeout(rt); rt = setTimeout(applyRule, 350); };
   bindInputs();
@@ -415,11 +573,15 @@ export function openTxForm({ tx = null, date, type, accountId, prefill = null, o
   el.addEventListener('pointerup', () => { if (pressT !== 'fired') clearTimeout(pressT); });
   el.addEventListener('click', e => {
     if (pressT === 'fired') { pressT = null; e.preventDefault(); return; }
-    const x = e.target.closest('[data-newcat],[data-newsub],[data-editcats],[data-newacc],[data-recent],[data-day]');
+    const x = e.target.closest('[data-newcat],[data-newsub],[data-editcats],[data-newacc],[data-recent],[data-day],[data-split],[data-unsplit],[data-sadd],[data-sdel]');
     if (x) {
       readInputs();
       const ctype = f.type === 'income' ? 'income' : 'expense';
-      if ('newcat' in x.dataset) editCategory({ type: ctype }).then(c => { if (c) { f.categoryId = c.id; catTouched = true; } redraw(); });
+      if ('split' in x.dataset) { f.split = [{ categoryId: f.categoryId, amount: '' }, { categoryId: null, amount: '' }]; f.repeat = 'none'; redraw(); $('[data-samt="0"]', el)?.focus(); }
+      else if ('unsplit' in x.dataset) { f.categoryId = f.split.find(p => p.categoryId)?.categoryId || null; catTouched = !!f.categoryId; f.split = null; redraw(); }
+      else if ('sadd' in x.dataset) { f.split.push({ categoryId: null, amount: '' }); redraw(); $(`[data-scat="${f.split.length - 1}"]`, el)?.focus(); }
+      else if (x.dataset.sdel != null) { if (f.split.length > 2) { f.split.splice(+x.dataset.sdel, 1); redraw(); } }
+      else if ('newcat' in x.dataset) editCategory({ type: ctype }).then(c => { if (c) { f.categoryId = c.id; catTouched = true; } redraw(); });
       else if ('newsub' in x.dataset) { const sel = catOf(f.categoryId); const parent = sel?.parentId || sel?.id; editCategory({ type: ctype, parentId: parent }).then(c => { if (c) { f.categoryId = c.id; catTouched = true; } redraw(); }); }
       else if ('editcats' in x.dataset) openCategoryManager(ctype, () => { if (f.categoryId && !get('categories', f.categoryId)) f.categoryId = null; redraw(); });
       else if (x.dataset.newacc) { const key = x.dataset.newacc; accountForm(null, rec => { f[key] = rec.id; if (key === 'accountId') f.enterCur = rec.currency; redraw(); }); }
@@ -428,7 +590,8 @@ export function openTxForm({ tx = null, date, type, accountId, prefill = null, o
       return;
     }
     const t = e.target.closest('[data-type],[data-cat],[data-k],[data-recur]'); if (!t) return;
-    if (t.dataset.type) { readInputs(); f.type = t.dataset.type; if (catOf(f.categoryId)?.type !== f.type) { f.categoryId = null; catTouched = false; } if (f.type === 'transfer' && (!f.toAccountId || f.toAccountId === f.accountId)) f.toAccountId = accountsSorted().find(a => a.id !== f.accountId)?.id || ''; redraw(); }
+    if (t.dataset.type) { readInputs(); f.type = t.dataset.type; if (catOf(f.categoryId)?.type !== f.type) { f.categoryId = null; catTouched = false; }
+      if (f.split) { if (f.type === 'transfer') f.split = null; else f.split.forEach(p => { if (catOf(p.categoryId)?.type !== f.type) p.categoryId = null; }); } if (f.type === 'transfer' && (!f.toAccountId || f.toAccountId === f.accountId)) f.toAccountId = accountsSorted().find(a => a.id !== f.accountId)?.id || ''; redraw(); }
     else if (t.dataset.cat) { const id = t.dataset.cat; f.categoryId = f.categoryId === id && catOf(id)?.parentId ? catOf(id).parentId : id; catTouched = true; redraw(); }
     else if (t.dataset.k) { readInputs(); f[t.dataset.k] = t.dataset.v; if (t.dataset.k === 'accountId' && f.toAccountId === f.accountId) f.toAccountId = accountsSorted().find(a => a.id !== f.accountId)?.id || ''; if (t.dataset.k === 'accountId' && !tx) f.enterCur = accCur(f.accountId); redraw(); convertCharged(); convertTo(); }
     else if (t.dataset.recur) { closeSheet(); setTimeout(() => editRecurring(t.dataset.recur), 50); }
@@ -436,7 +599,21 @@ export function openTxForm({ tx = null, date, type, accountId, prefill = null, o
 
   async function save(more = false) {
     readInputs();
-    const v = evalAmount(f.enterAmount);
+    let v = evalAmount(f.enterAmount);
+    // Work out each split part (in the currency typed). One empty part takes the rest.
+    let partVals = null;
+    if (f.split && f.type !== 'transfer' && f.type !== 'adjust') {
+      partVals = f.split.map(p => String(p.amount ?? '').trim() === '' ? null : evalAmount(p.amount));
+      if (partVals.some(x => x !== null && !(x > 0))) { toast('Each part needs an amount above zero'); return; }
+      const empties = partVals.filter(x => x === null).length, known = Math.round(partVals.reduce((s, x) => s + (x || 0), 0) * 100) / 100;
+      if (isNaN(v) && String(f.enterAmount ?? '').trim() === '' && !empties) { v = known; f.enterAmount = String(v); }
+      if (!isNaN(v) && v > 0) {
+        if (empties > 1) { toast('Fill in every part except one. The empty one takes what is left.'); return; }
+        if (empties === 1) { const rest = Math.round((v - known) * 100) / 100; if (!(rest > 0)) { toast(`The other parts already add up to ${fmt(known, f.enterCur)}`); return; } partVals[partVals.indexOf(null)] = rest; }
+        else if (Math.abs(known - v) > 0.005) { toast(`The parts add up to ${fmt(known, f.enterCur)}, but the total is ${fmt(v, f.enterCur)}`); return; }
+      }
+      if (f.split.some(p => !p.categoryId || !catOf(p.categoryId))) { toast('Pick a category for each part'); return; }
+    }
     if (isNaN(v) || (f.type !== 'adjust' && v <= 0)) { toast('Enter an amount'); $('#f-amt', el)?.focus(); return; }
     if (!f.accountId || !get('accounts', f.accountId)) { toast('Pick an account'); return; }
     if (f.type === 'transfer' && (!f.toAccountId || f.toAccountId === f.accountId)) { toast('Pick a different account to transfer to'); return; }
@@ -455,6 +632,36 @@ export function openTxForm({ tx = null, date, type, accountId, prefill = null, o
       rec.toAmount = toA.currency === acur ? rec.amount : (!isNaN(ta) && ta > 0 ? ta : round((rec.amount * rateOf(acur)) / rateOf(toA.currency), toA.currency));
       delete rec.categoryId;
     } else { rec.categoryId = f.type === 'adjust' ? null : f.categoryId; delete rec.toAccountId; delete rec.toAmount; }
+    if (partVals) {
+      // Save one record per part; reuse the old parts' ids so sync sees edits, not deletes + adds.
+      const gid = tx?.splitId || uid();
+      const old = splitParts?.length ? splitParts : tx ? [tx] : [];
+      const ratio = rec.amount / v;
+      const base = { ...rec }; delete base.id; delete base.recurringId;
+      let acc = 0;
+      const parts = partVals.map((pv, i) => {
+        const last = i === partVals.length - 1;
+        const amt = last ? round(rec.amount - acc, acur) : round(pv * ratio, acur); acc = round(acc + amt, acur);
+        const r = { ...base, id: old[i]?.id, categoryId: f.split[i].categoryId, amount: amt, splitId: gid, splitIdx: i };
+        if (base.origCurrency) r.origAmount = pv; else delete r.origAmount;
+        if (!r.id) delete r.id;
+        return put('transactions', r, { silent: true });
+      });
+      for (const o of old.slice(parts.length)) del('transactions', o.id, { silent: true });
+      changed({ coll: 'transactions' });
+      S.device.lastAccount = rec.accountId;
+      closeSheet();
+      onSaved?.(parts[0]);
+      UI.selDay = rec.date; UI.month = rec.date.slice(0, 7);
+      toast(`Saved ${f.type === 'expense' ? fmt(-rec.amount, acur) : fmt(rec.amount, acur)}, split ${parts.length} ways`);
+      if (more) setTimeout(() => openTxForm({ date: rec.date, type: rec.type, accountId: rec.accountId }), 80);
+      return;
+    }
+    if (splitParts?.length) {
+      // Was split, now one category: keep the first record, remove the rest.
+      delete rec.splitId; delete rec.splitIdx;
+      for (const o of splitParts.slice(1)) del('transactions', o.id, { silent: true });
+    }
     if (!tx && f.repeat && f.repeat !== 'none') {
       const r = put('recurring', { template: { type: rec.type, amount: rec.amount, accountId: rec.accountId, toAccountId: rec.toAccountId, toAmount: rec.toAmount, categoryId: rec.categoryId, note: rec.note, time: rec.time, origAmount: rec.origAmount, origCurrency: rec.origCurrency }, freq: f.repeat, interval: 1, anchorDay: +rec.date.slice(8), nextDate: advanceDate(rec.date, f.repeat, 1, +rec.date.slice(8)), endDate: '', paused: false });
       rec.id = `r_${r.id}_${rec.date}`; rec.recurringId = r.id;
@@ -470,11 +677,18 @@ export function openTxForm({ tx = null, date, type, accountId, prefill = null, o
   }
   el.querySelector('[data-save]').onclick = () => save(false);
   el.querySelector('[data-save-more]')?.addEventListener('click', () => save(true));
-  el.querySelector('[data-dup]')?.addEventListener('click', () => { closeSheet(); const { id, updatedAt, recurringId, ...rest } = tx; setTimeout(() => openTxForm({ prefill: { ...rest, date: today(), time: nowTime(), source: 'manual' } }), 60); });
+  el.querySelector('[data-dup]')?.addEventListener('click', () => {
+    readInputs(); closeSheet();
+    const { id, updatedAt, recurringId, splitId, splitIdx, ...rest } = tx;
+    const split = f.split ? f.split.map(p => ({ categoryId: p.categoryId, amount: p.amount })) : null;
+    setTimeout(() => openTxForm({ prefill: { ...rest, split, date: today(), time: nowTime(), source: 'manual' } }), 60);
+  });
   el.querySelector('[data-del]')?.addEventListener('click', () => {
     closeSheet();
-    const r = del('transactions', tx.id);
-    toast(`Deleted ${tx.note || 'transaction'}`, { action: 'Undo', onAction: () => undelete('transactions', r.id) });
+    const ids = splitParts?.length ? splitParts.map(p => p.id) : [tx.id];
+    ids.forEach(i => del('transactions', i, { silent: true }));
+    changed({ coll: 'transactions' });
+    toast(`Deleted ${tx.note || 'transaction'}${ids.length > 1 ? ` (${ids.length} parts)` : ''}`, { action: 'Undo', onAction: () => ids.forEach(i => undelete('transactions', i)) });
   });
   el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.id !== 'f-note') { e.preventDefault(); save(false); } });
 }

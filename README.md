@@ -1,0 +1,102 @@
+# Tally
+
+A money manager that runs on your Windows laptop and Android phone. It has:
+
+- A daily calendar
+- Categories and monthly budgets
+- Savings goals and net worth
+- Multiple currencies, repeating entries and merchant rules
+- Custom themes
+- CSV and Excel export
+
+It syncs through **your own Google Drive**. There is no company server and no account to create.
+
+---
+
+## 1. Put Tally online (one time, about 10 minutes)
+
+Tally is a web app. It needs a free HTTPS address so both your devices can install it. GitHub Pages is the simplest free option.
+
+1. Create a free account at **github.com** (skip this if you have one).
+2. Click **+** (top right), then **New repository**.
+   - Name it `tally`.
+   - Set it to **Public**. Free GitHub Pages needs a public repository. Only the app's code is public. **Your money data never goes here**; it stays in your Google Drive.
+   - Click **Create repository**.
+3. On the new repo page, click **uploading an existing file**.
+4. Drag in **everything inside this folder**: `index.html`, `styles.css`, `sw.js`, `manifest.webmanifest`, and the `js`, `icons` and `apps-script` folders. Then click **Commit changes**.
+5. Go to **Settings**, then **Pages**. Under **Source**, choose **Deploy from a branch**. Pick **main** and **/ (root)**, then click **Save**.
+6. After a minute or two your app is live at `https://YOUR-USERNAME.github.io/tally/`.
+
+Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up so the address stays.
+
+## 2. Install it
+
+- **Windows laptop:** open the address in Edge or Chrome. Click the install icon in the address bar (or menu, then Apps, then Install Tally). It then opens in its own window and works offline.
+- **Android phone:** open the address in Chrome. Tap ⋮, then **Add to Home screen**, then **Install**.
+
+## 3. First run
+
+1. On the laptop, choose **Import from Money Manager** and pick your `.sqlite` backup.
+2. Go to **Settings**, then **Google Drive sync**, and follow the three steps. You'll paste a script into Google Apps Script and publish it.
+3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
+4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
+
+## What's new in 1.2
+
+- **Budgets have a home:** they're the first section of the **Plan** tab, with this month's progress for each category. Stats still shows the overall budget.
+- **Rollover:** tick "Roll over" on any budget. Unspent money carries into next month, and overspending comes off it.
+- **Alerts:** a notice when a budget reaches 80% and when it goes over. You can turn on system notifications in the budgets editor.
+- **Split transactions:** in the add form, tap **✂️ Split** to spread one payment over several categories. Leave one part empty and it takes the rest.
+- **Monthly balance check:** on **Accounts**, tap **Check balances** and type what each bank app shows. Gaps are fixed with a balance correction, which doesn't count as spending. A reminder appears when accounts haven't been checked for a month.
+- **Stats layout:** cards line up in even rows on the laptop, so there are no empty gaps.
+
+## What's new in 1.1
+
+- **Daily page fits one screen** on laptop and phone. The day's list scrolls inside its own panel. Double-click a day (laptop) to add an entry on it.
+- **Banner and background editor:** crop by dragging, zoom, rotate, adjust brightness/contrast/saturation/blur, and set the banner's text shade, with live laptop and phone previews. Laptop and phone backgrounds can be set separately.
+- **Stats:**
+  - Month and year views and summary tiles
+  - Bars or donut chart by category
+  - Spending pace against last month
+  - Monthly trend and cash flow, with values always shown
+  - Budgets edited right there
+- **Plan tab** (formerly Goals):
+  - Net worth goal with your recent pace, an expected finish date and how much you need per month
+  - Savings goals
+  - Bills & repeating entries
+- **Add form:**
+  - Create and edit categories, subcategories and accounts without leaving it
+  - Type sums like `12.50+3`
+  - Recent quick-fill chips and Today/Yesterday buttons
+  - Right-click (laptop) or long-press (phone) a category to edit it
+- **Deleting accounts works:** archive it, or delete it with its entries. Undo works for both.
+- **Settings are grouped** into Devices & sync, Look & feel, Organise, and Your data.
+
+## Updating later
+
+If you get a newer version of these files, upload them to the same repo, replacing the old ones. Tally then shows "A new version is ready: Reload".
+
+If you ever change `apps-script/Code.gs` in Google Apps Script, update the deployment so its URL stays the same:
+
+1. Click **Deploy**, then **Manage deployments**.
+2. Click ✏️ to edit the deployment.
+3. Under **Version**, choose **New version**, then click **Deploy**.
+
+## What's where
+
+| File | Purpose |
+|---|---|
+| `js/core.js` | Data model, calculations, merge logic, notification parsing |
+| `js/views.js` | Daily, Stats, Plan (goals, bills), Accounts, add/edit form, To review, search |
+| `js/budgets.js` | Budgets, rollover and alerts |
+| `js/settings.js` | Settings pages, sync wizard, notification guide, onboarding |
+| `js/sync.js` | Google Drive sync and optional passphrase encryption |
+| `js/io.js` | Money Manager import, CSV statements, Excel/CSV export, backups |
+| `js/sqlite.js` | Built-in reader for Money Manager `.sqlite` files (no downloads needed) |
+| `apps-script/Code.gs` | The script that runs in your Google account |
+
+## Keyboard shortcuts (laptop)
+
+- `N`: new transaction
+- `/`: search
+- `←` / `→`: previous or next month

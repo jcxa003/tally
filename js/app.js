@@ -3,10 +3,11 @@ import { $, $$, esc, icon, actions, toast, applyTheme, closeAllSheets, sheetOpen
 import { UI, setRerender, viewDaily, viewAccounts, inboxCount, openTxForm, openInbox } from './views.js';
 import { viewStats } from './stats.js';
 import { viewGoals } from './goals.js';
+import { checkBudgetAlerts } from './budgets.js';
 import { viewSettings, setSettingsRerender, settingsTitle, inputActions, changeActions, viewWelcome, connect } from './settings.js';
 import { syncNow, onSync, syncState, isConfigured, parseConnect } from './sync.js';
 
-const TABS = [['daily', 'Daily', 'calendar'], ['stats', 'Stats', 'chart'], ['goals', 'Goals', 'target'], ['accounts', 'Accounts', 'wallet']];
+const TABS = [['daily', 'Daily', 'calendar'], ['stats', 'Stats', 'chart'], ['goals', 'Plan', 'target'], ['accounts', 'Accounts', 'wallet']];
 
 function shell() {
   $('#app').innerHTML = `<div class="shell">
@@ -30,7 +31,7 @@ function topbar() {
   if (base === 'settings') {
     return `${sub ? `<button class="iconbtn" data-act="go" data-r="settings" aria-label="Back">${icon('chevL')}</button>` : ''}<h1>${esc(settingsTitle(sub))}</h1>${syncBtn}`;
   }
-  const title = { daily: 'Daily', stats: 'Stats', goals: 'Goals', accounts: 'Net worth' }[base] || 'Tally';
+  const title = { daily: 'Daily', stats: 'Stats', goals: 'Plan', accounts: 'Net worth' }[base] || 'Tally';
   return `<h1>${title}</h1>
     ${base === 'daily' ? `<button class="iconbtn" data-act="search" aria-label="Search">${icon('search')}</button>` : ''}
     ${syncBtn}
@@ -138,6 +139,7 @@ async function showLock() {
 const autoSync = debounce(() => syncNow('change'), 4000);
 onChange(info => {
   rerender();
+  if (!info.coll || info.coll === 'transactions' || info.coll === '*') setTimeout(() => checkBudgetAlerts(), 300);
   if (!info.fromSync && info.coll !== 'ui' && isConfigured()) autoSync();
 });
 onSync(() => { const tb = $('#topbar'); if (tb && !UI.route.startsWith('settings/sync')) tb.innerHTML = topbar(); else rerender(); });
@@ -158,6 +160,7 @@ async function boot() {
   applyTheme();
   if (S.device.pinHash) showLock();
   route();
+  checkBudgetAlerts({ silent: true }); // don't announce what was already true before this session
   const n = runRecurring();
   if (n) toast(`Logged ${n} repeating entr${n === 1 ? 'y' : 'ies'}`);
   if (isConfigured()) syncNow('boot');

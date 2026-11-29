@@ -488,3 +488,63 @@ body.fit .daypanel-scroll { flex: 1; min-height: 0; overflow: auto; }
 
 /* Value labels stay legible over gridlines */
 .trend .val, .nwchart .lbl { paint-order: stroke; stroke: var(--surface); stroke-width: 6px; stroke-linejoin: round; }
+
+/* ---- v1.2: Stats grid (rows of paired cards, equal heights) ---- */
+.statgrid2 { display: grid; gap: 14px; }
+@media (min-width: 900px) { .statgrid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; } .statgrid2 > .span2 { grid-column: 1 / -1; } }
+.statgrid2 > .card { display: flex; flex-direction: column; margin: 0; min-width: 0; }
+.statgrid2 > .trend > svg { margin-top: auto; }
+.statgrid2 > .span2.trend > svg { max-height: 240px; }
+.showall { margin: 4px 16px 14px; align-self: flex-start; }
+
+/* ---- v1.2: Budgets ---- */
+.goals-page > .sectionhead:first-child { margin-top: 4px; }
+.card.flat { box-shadow: none; border: 1px solid var(--line); }
+.budgets-card { overflow: hidden; }
+.budtop { padding: 16px; }
+.budtop .big { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+.budtop .big .muted { font-size: 15px; font-weight: 600; }
+.meter .fill.warn, .meter.thin .fill.warn { background: #e0a100; }
+.budlist { display: grid; border-top: 1px solid var(--line); }
+@media (min-width: 900px) { .budlist { grid-template-columns: 1fr 1fr; } .budlist .budrow:nth-child(odd) { border-right: 1px solid var(--line); } }
+.budrow { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; color: var(--ink); width: 100%; }
+.budrow:hover { background: var(--surface-2); }
+.budrow .ico { grid-row: span 3; font-size: 22px; text-align: center; }
+.budrow .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.budrow .amt { font-size: 13.5px; white-space: nowrap; }
+.budrow .meter.thin { grid-column: 2 / 4; position: relative; overflow: visible; background: var(--surface-2); border-radius: 4px; height: 7px; }
+.budrow .meter.thin .fill { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--accent); }
+.budrow .meter.thin .fill.over { background: var(--expense); }
+.budrow .meter.thin .pace { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); opacity: .45; }
+.budrow .meta { grid-column: 2 / 4; display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+.budrow.over .meta > span:first-child { color: var(--expense); font-weight: 600; }
+.carry { color: var(--income); font-weight: 600; } .carry.neg { color: var(--expense); }
+.budedit { display: grid; grid-template-columns: 34px minmax(0, 1fr) 120px auto; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.budedit:last-child { border-bottom: 0; }
+.budedit .ico { font-size: 20px; text-align: center; }
+.rollchk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.rollchk input { accent-color: var(--accent); width: 16px; height: 16px; }
+@media (max-width: 560px) { .budedit { grid-template-columns: 30px minmax(0, 1fr) 100px; } .budedit .rollchk { grid-column: 2 / 4; } }
+
+/* ---- v1.2: Split transactions ---- */
+.labacts { display: inline-flex; gap: 14px; }
+.splits { display: grid; gap: 8px; }
+.splitrow { display: grid; grid-template-columns: minmax(0, 1fr) 110px 40px; gap: 8px; align-items: center; }
+.splitrow .iconbtn[disabled] { opacity: .3; }
+#f-sleft.ok, .diff.ok { color: var(--income); } #f-sleft.bad, .diff.bad { color: var(--expense); }
+.ico.split { position: relative; }
+.ico.split i { position: absolute; right: -4px; bottom: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font: 700 10.5px/17px system-ui, sans-serif; font-style: normal; text-align: center; border: 2px solid var(--surface); }
+
+/* ---- v1.2: Balance check ---- */
+.checknudge { margin-top: 14px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); }
+.checkrow { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.checkrow:last-child { border-bottom: 0; }
+.checkrow .ico { font-size: 20px; text-align: center; }
+.checkin { display: flex; gap: 6px; align-items: center; }
+.checkin .input { width: 130px; }
+@media (max-width: 560px) { .checkrow { grid-template-columns: 30px minmax(0, 1fr); } .checkin { grid-column: 2; } .checkin .input { flex: 1; width: auto; } }
+.budrow .meter.thin .fill.warn { background: #e0a100; }
+.checkin .input { min-width: 0; }
+.checkin .btn { flex: none; }
+.labrow { flex-wrap: wrap; }
+.labacts .link { white-space: nowrap; }

@@ -227,6 +227,7 @@ export function transactionRows() {
   const accName = id => (get('accounts', id) || raw('accounts', id))?.name || '';
   const catName = id => { const c = get('categories', id) || raw('categories', id); if (!c) return ''; return c.name; };
   const parentName = id => { const c = topCat(id); return c ? c.name : ''; };
+  const splitCount = new Map(); for (const t of all('transactions')) if (t.splitId) splitCount.set(t.splitId, (splitCount.get(t.splitId) || 0) + 1);
   return all('transactions').sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))).map(t => {
     const c = get('categories', t.categoryId) || raw('categories', t.categoryId);
     return {
@@ -237,6 +238,7 @@ export function transactionRows() {
       Amount: (t.type === 'expense' || t.type === 'transfer' ? -1 : 1) * (t.amount || 0), Currency: accCur(t.accountId),
       [`Amount (${mainCur()})`]: Math.round((t.type === 'expense' || t.type === 'transfer' ? -1 : 1) * txMain(t) * 100) / 100,
       'Original amount': t.origAmount ?? '', 'Original currency': t.origCurrency || '',
+      Split: t.splitId ? `Part ${(t.splitIdx ?? 0) + 1} of ${splitCount.get(t.splitId)}` : '',
     };
   });
 }
