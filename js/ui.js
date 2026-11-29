@@ -51,14 +51,15 @@ const stack = [];
 export function openSheet({ title, body, foot = '', wide = false, onMount, onClose }) {
   const scrim = document.createElement('div');
   scrim.className = 'scrim';
-  scrim.innerHTML = `<div class="sheet ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+  scrim.innerHTML = `<div class="sheet ${wide === 'x' ? 'wide xwide' : wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <div class="grab"></div>
     <div class="sheet-head"><h2>${esc(title)}</h2><button class="iconbtn" data-close aria-label="Close">${icon('close')}</button></div>
     <div class="sheet-body">${body}</div>${foot ? `<div class="sheet-foot">${foot}</div>` : ''}</div>`;
   document.body.appendChild(scrim);
   const entry = { scrim, onClose };
   stack.push(entry);
-  history.pushState({ sheet: stack.length }, '');
+  // One history entry guards all open sheets, so Android's back button closes the top sheet.
+  if (stack.length === 1 && !guarded) { history.pushState({ sheetGuard: 1 }, ''); guarded = true; }
   scrim.addEventListener('mousedown', e => { if (e.target === scrim) closeSheet(); });
   scrim.querySelector('[data-close]').onclick = () => closeSheet();
   const el = scrim.querySelector('.sheet');
@@ -68,16 +69,31 @@ export function openSheet({ title, body, foot = '', wide = false, onMount, onClo
   if (first && matchMedia('(min-width: 700px)').matches) setTimeout(() => first.focus(), 30);
   return el;
 }
+let guarded = false, ignorePops = 0;
 function removeTop() {
   const e = stack.pop();
   if (!e) return;
   e.scrim.remove();
   e.onClose?.();
 }
-export function closeSheet() { if (stack.length) history.back(); }
-export function closeAllSheets() { while (stack.length) { removeTop(); } }
+// Closes the top sheet immediately (no waiting on history), then tidies the guard entry.
+export function closeSheet() {
+  if (!stack.length) return;
+  removeTop();
+  if (!stack.length && guarded) { guarded = false; ignorePops++; history.back(); }
+}
+// Used on navigation: the URL already moved on, so the guard entry is simply left behind.
+export function closeAllSheets() { while (stack.length) removeTop(); guarded = false; }
 export const sheetOpen = () => stack.length > 0;
-window.addEventListener('popstate', () => { if (stack.length) removeTop(); });
+window.addEventListener('popstate', e => {
+  if (ignorePops > 0) { ignorePops--; if (stack.length && !guarded) { history.pushState({ sheetGuard: 1 }, ''); guarded = true; } e.stopImmediatePropagation(); return; }
+  if (guarded) {
+    guarded = false;
+    removeTop();
+    if (stack.length) { history.pushState({ sheetGuard: 1 }, ''); guarded = true; }
+    e.stopImmediatePropagation();
+  }
+});
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && stack.length) { e.preventDefault(); closeSheet(); } });
 
 export function confirmDialog({ title, message, confirm = 'Delete', danger = true, cancel = 'Cancel' }) {
@@ -124,9 +140,14 @@ export function applyTheme() {
   r.setProperty('--accent-ink', contrast(c.accent, '#ffffff') >= 3 ? '#ffffff' : '#111111');
   document.documentElement.style.colorScheme = c.dark ? 'dark' : 'light';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', c.bg);
-  if (t.bg) { document.body.classList.add('has-bg'); r.setProperty('--bg-image', `url("${t.bg}")`); r.setProperty('--bg-dim', String(t.bgDim ?? 0.55)); }
+  // Separate laptop and phone backgrounds; either one is used if only one is set.
+  const portrait = innerHeight > innerWidth;
+  const bg = portrait ? (t.bgPhone || t.bg) : (t.bg || t.bgPhone);
+  if (bg) { document.body.classList.add('has-bg'); r.setProperty('--bg-image', `url("${bg}")`); r.setProperty('--bg-dim', String(t.bgDim ?? 0.55)); }
   else { document.body.classList.remove('has-bg'); r.removeProperty('--bg-image'); }
+  r.setProperty('--banner-shade', String(t.bannerShade ?? 0.35));
 }
+let _rt; addEventListener('resize', () => { clearTimeout(_rt); _rt = setTimeout(() => { if (S.db) applyTheme(); }, 200); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (S.db?.settings?.theme?.mode === 'system') applyTheme(); });
 
 // Resize an uploaded image so it syncs quickly.

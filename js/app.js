@@ -1,6 +1,8 @@
 import { S, loadState, onChange, runRecurring, settings, persistDevice, sha256, all, debounce, thisMonth, today } from './core.js';
 import { $, $$, esc, icon, actions, toast, applyTheme, closeAllSheets, sheetOpen } from './ui.js';
-import { UI, setRerender, viewDaily, viewStats, viewGoals, viewAccounts, inboxCount, openTxForm, openInbox } from './views.js';
+import { UI, setRerender, viewDaily, viewAccounts, inboxCount, openTxForm, openInbox } from './views.js';
+import { viewStats } from './stats.js';
+import { viewGoals } from './goals.js';
 import { viewSettings, setSettingsRerender, settingsTitle, inputActions, changeActions, viewWelcome, connect } from './settings.js';
 import { syncNow, onSync, syncState, isConfigured, parseConnect } from './sync.js';
 
@@ -23,7 +25,8 @@ function topbar() {
   const r = UI.route;
   const [base, sub] = r.split('/');
   const n = inboxCount();
-  const syncBtn = isConfigured() ? `<button class="iconbtn" data-act="syncTap" aria-label="Sync status: ${esc(syncState.status)}" title="${esc(syncState.status === 'error' ? syncState.lastError : 'Sync now')}">${icon('cloud')}<span class="sync-dot sync-${syncState.status}"></span></button>` : '';
+  const syncBtn = isConfigured() ? `<button class="iconbtn" data-act="syncTap" aria-label="Sync status: ${esc(syncState.status)}" title="${esc(syncState.status === 'error' ? syncState.lastError : 'Sync now')}">${icon('cloud')}<span class="sync-dot sync-${syncState.status}"></span></button>`
+    : `<button class="syncnudge" data-act="go" data-r="settings/sync" title="Your data is only on this device">${icon('cloud')}<span>Sync off<span class="hide-mob"> · Set up</span></span></button>`;
   if (base === 'settings') {
     return `${sub ? `<button class="iconbtn" data-act="go" data-r="settings" aria-label="Back">${icon('chevL')}</button>` : ''}<h1>${esc(settingsTitle(sub))}</h1>${syncBtn}`;
   }
@@ -47,7 +50,10 @@ export function render() {
   const view = $('#view');
   const keepScroll = lastRoute === r ? window.scrollY : 0;
   $('#topbar').innerHTML = topbar();
+  document.body.classList.toggle('fit', base === 'daily' && UI.dailyMode === 'calendar');
+  document.body.dataset.route = base;
   view.innerHTML = base === 'stats' ? viewStats() : base === 'goals' ? viewGoals() : base === 'accounts' ? viewAccounts() : base === 'settings' ? viewSettings(sub) : viewDaily();
+  // Category manager sheet (if open) stays in step too.
   $$('[data-act="go"][data-r]').forEach(b => { if (b.closest('.rail,.bottomnav')) b.toggleAttribute('aria-current', false); });
   $$('.rail [data-r], .bottomnav [data-r]').forEach(b => { if (b.dataset.r === base) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const n = inboxCount();
@@ -81,6 +87,7 @@ document.addEventListener('click', e => {
   const fn = actions[a.dataset.act];
   if (fn) { if (a.tagName === 'A') e.preventDefault(); fn(a, e); }
 });
+document.addEventListener('dblclick', e => { const d = e.target.closest('.day[data-d]'); if (d && !sheetOpen()) openTxForm({ date: d.dataset.d }); });
 document.addEventListener('input', e => { const a = e.target.closest('[data-act-input]'); if (a) inputActions[a.dataset.actInput]?.(a, e); });
 document.addEventListener('change', e => { const a = e.target.closest('[data-act-change]'); if (a) changeActions[a.dataset.actChange]?.(a, e); });
 document.addEventListener('keydown', e => {
@@ -131,7 +138,7 @@ async function showLock() {
 const autoSync = debounce(() => syncNow('change'), 4000);
 onChange(info => {
   rerender();
-  if (!info.fromSync && isConfigured()) autoSync();
+  if (!info.fromSync && info.coll !== 'ui' && isConfigured()) autoSync();
 });
 onSync(() => { const tb = $('#topbar'); if (tb && !UI.route.startsWith('settings/sync')) tb.innerHTML = topbar(); else rerender(); });
 window.addEventListener('tally:recurring', () => { const n = runRecurring(); if (n) toast(`Logged ${n} repeating entr${n === 1 ? 'y' : 'ies'}`); });

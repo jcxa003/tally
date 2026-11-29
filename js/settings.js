@@ -1,44 +1,43 @@
 // Settings pages, onboarding, sync setup wizard and the notification-capture guide.
 import {
-  S, all, get, put, del, undelete, changed, settings, setSettings, persistDevice, ACCOUNT_TYPES, mainCur, rateOf, fmt, today, thisMonth, addMonths,
+  S, all, get, put, del, undelete, changed, settings, setSettings, persistDevice, ACCOUNT_TYPES, mainCur, rateOf, fmt, today, thisMonth, addMonths, monthLabel,
   monthTx, txMain, topCat, catsOf, accountsSorted, matchRule, seedDefaults, ensureCurrency, sha256, APP_VERSION, txs, kvSet, emptyDB, normName,
 } from './core.js';
 import { esc, icon, actions, openSheet, closeSheet, toast, confirmDialog, $, $$, THEMES, COLOR_KEYS, themeColors, applyTheme, activeThemeId, contrast, resizeImage, pickFile, copyText } from './ui.js';
 import { readMoneyManager, applyMoneyManager, parseCSV, detectHeader, guessColumns, statementToInbox, transactionRows, toCSV, exportSheets, buildXLSX, backupJSON, restoreBackup, download, stamp } from './io.js';
 import { syncState, syncNow, isConfigured, testConnection, newSecret, connectLink, call } from './sync.js';
 import { editRecurring, openInbox, catLabel } from './views.js';
+import { categoriesHTML } from './cats.js';
+import { editImage } from './imgedit.js';
+import { openBudgets } from './stats.js';
 
 let rerender = () => {};
 export const setSettingsRerender = fn => { rerender = fn; };
 const back = `<button class="iconbtn" data-act="go" data-r="settings" aria-label="Back to settings">${icon('chevL')}</button>`;
-export const settingsTitle = page => ({ appearance: 'Appearance', categories: 'Categories', currencies: 'Currencies', budgets: 'Budgets', recurring: 'Repeating entries', rules: 'Merchant rules', notifications: 'Bank notifications', sync: 'Google Drive sync', import: 'Import', export: 'Export & backup', security: 'App lock', general: 'General' }[page] || 'Settings');
+export const settingsTitle = page => ({ appearance: 'Appearance', categories: 'Categories', currencies: 'Currencies', rules: 'Merchant rules', notifications: 'Bank notifications', sync: 'Google Drive sync', import: 'Import', export: 'Export & backup', security: 'App lock', general: 'Calendar & app' }[page] || 'Settings');
 
 // ================= Index =================
 export function viewSettings(page) {
-  const pages = { appearance, categories, currencies, budgets, recurring, rules, notifications, sync: syncPage, import: importPage, export: exportPage, security, general };
+  const pages = { appearance, categories, currencies, rules, notifications, sync: syncPage, import: importPage, export: exportPage, security, general };
+  // Budgets and repeating entries now live where they're used.
+  if (page === 'budgets') { setTimeout(() => { location.hash = '#/stats'; setTimeout(openBudgets, 60); }); return ''; }
+  if (page === 'recurring') { setTimeout(() => { location.hash = '#/goals'; }); return ''; }
   if (page && pages[page]) return pages[page]();
   const ss = syncState.status;
   const item = (r, e, t, d) => `<li><button class="setitem" data-act="go" data-r="settings/${r}"><span class="e">${e}</span><span class="grow"><div class="t">${t}</div><div class="d">${d}</div></span><span class="chev">${icon('chevR')}</span></button></li>`;
-  return `<div class="stack" style="max-width:720px">
-    <section class="card"><ul class="setlist">
-      ${item('sync', '☁️', 'Google Drive sync', isConfigured() ? (ss === 'error' ? 'Needs attention: ' + esc(syncState.lastError) : `Connected${S.device.lastSync ? ' · last synced ' + timeAgo(S.device.lastSync) : ''}`) : 'Keep your phone and laptop in step')}
-      ${item('notifications', '📲', 'Bank notifications', 'Log spending automatically from your phone')}
-      ${item('appearance', '🎨', 'Appearance', `${esc(THEMES[activeThemeId()]?.name || 'Custom')} theme, banner and background`)}
-    </ul></section>
-    <section class="card"><ul class="setlist">
-      <li><button class="setitem" data-act="go" data-r="accounts"><span class="e">🏦</span><span class="grow"><div class="t">Accounts</div><div class="d">${all('accounts').length} accounts, balances and investments</div></span><span class="chev">${icon('chevR')}</span></button></li>
-      ${item('categories', '🏷️', 'Categories', 'Add, rename, reorder and subcategories')}
-      ${item('budgets', '🎯', 'Budgets', all('budgets').length ? `${all('budgets').length} monthly budget${all('budgets').length > 1 ? 's' : ''}` : 'Set monthly limits per category')}
-      ${item('recurring', '🔁', 'Repeating entries', all('recurring').length ? `${all('recurring').length} active` : 'Salary, rent, subscriptions')}
-      ${item('rules', '🪄', 'Merchant rules', all('rules').length ? `${all('rules').length} rule${all('rules').length > 1 ? 's' : ''}, e.g. Sukiya → Food` : 'e.g. Sukiya → Food, applied automatically')}
-      ${item('currencies', '💱', 'Currencies', `Main currency ${esc(mainCur())} · ${all('currencies').length} in use`)}
-    </ul></section>
-    <section class="card"><ul class="setlist">
-      ${item('import', '📥', 'Import', 'Money Manager backup, bank statements, Tally backup')}
-      ${item('export', '📤', 'Export & backup', 'CSV, Excel, full backup file')}
-      ${item('security', '🔒', 'App lock', S.device.pinHash ? 'PIN lock is on' : 'Protect Tally with a PIN')}
-      ${item('general', '⚙️', 'General', 'Week start, about, reset')}
-    </ul></section></div>`;
+  const group = (title, items) => `<section><h2 class="settings-h">${title}</h2><div class="card"><ul class="setlist">${items}</ul></div></section>`;
+  return `<div class="settings-grid">
+    ${group('Devices & sync', item('sync', '☁️', 'Google Drive sync', isConfigured() ? (ss === 'error' ? 'Needs attention: ' + esc(syncState.lastError) : `Connected${S.device.lastSync ? ' · last synced ' + timeAgo(S.device.lastSync) : ''}`) : '<b class="exp">Off</b> · keep your phone and laptop in step')
+      + item('notifications', '📲', 'Bank notifications', 'Log spending automatically from your phone'))}
+    ${group('Look & feel', item('appearance', '🎨', 'Appearance', `${esc(THEMES[activeThemeId()]?.name || 'Custom')} theme, banner and background`)
+      + item('general', '🗓️', 'Calendar & app', 'Week start, install, updates'))}
+    ${group('Organise', item('categories', '🏷️', 'Categories', 'Also editable from the add form')
+      + item('rules', '🪄', 'Merchant rules', all('rules').length ? `${all('rules').length} rule${all('rules').length > 1 ? 's' : ''}, e.g. Sukiya → Food` : 'e.g. Sukiya → Food, applied automatically')
+      + item('currencies', '💱', 'Currencies', `Main currency ${esc(mainCur())} · ${all('currencies').length} in use`))}
+    ${group('Your data', item('import', '📥', 'Import', 'Money Manager backup, bank statements, Tally backup')
+      + item('export', '📤', 'Export & backup', 'CSV, Excel, full backup file')
+      + item('security', '🔒', 'App lock', S.device.pinHash ? 'PIN lock is on' : 'Protect Tally with a PIN'))}
+    <p class="small muted settings-note">Looking for budgets, goals, bills or accounts? They now live on their own tabs: <button class="link" data-act="openBudgets">Budgets</button> are on Stats, bills and repeating entries on <button class="link" data-act="go" data-r="goals">Goals</button>, and accounts on <button class="link" data-act="go" data-r="accounts">Accounts</button>.</p></div>`;
 }
 function timeAgo(ms) { const s = (Date.now() - ms) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; return new Date(ms).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }); }
 
@@ -59,91 +58,39 @@ function appearance() {
       <p class="small muted">Changes apply to the theme you're using now.</p>
       ${COLOR_KEYS.map(([k, l]) => `<label class="colorrow"><input type="color" data-act-input="setColor" data-k="${k}" value="${c[k]}"><span class="grow">${l}</span><span class="code">${c[k]}</span></label>`).join('')}
       ${warn.length ? `<div class="callout warn small" style="margin-top:10px">${warn.join(' ')} Try a darker text colour or a lighter card colour.</div>` : ''}</section>
-    <section class="card pad"><h3>Banner</h3><p class="small muted" style="margin-top:0">Shown behind the month summary on the Daily page.</p>
-      ${t.banner ? `<div class="banner img" style="--banner:url('${t.banner}');height:110px"></div>` : ''}
-      <div class="row"><button class="btn" data-act="setImage" data-k="banner">${t.banner ? 'Change banner' : 'Choose a banner image'}</button>${t.banner ? '<button class="btn ghost danger" data-act="clearImage" data-k="banner">Remove</button>' : ''}</div></section>
-    <section class="card pad"><h3>Background</h3><p class="small muted" style="margin-top:0">A photo behind the whole app, softened so text stays readable.</p>
-      <div class="row"><button class="btn" data-act="setImage" data-k="bg">${t.bg ? 'Change background' : 'Choose a background image'}</button>${t.bg ? '<button class="btn ghost danger" data-act="clearImage" data-k="bg">Remove</button>' : ''}</div>
-      ${t.bg ? `<label class="field" style="margin-top:14px"><span class="lab">Softening</span><input type="range" min="0.2" max="0.92" step="0.02" value="${t.bgDim ?? 0.55}" data-act-input="bgDim" style="width:100%"></label>` : ''}</section></div>`;
+    <section class="card pad"><h3>Banner</h3><p class="small muted" style="margin-top:0">Shown behind the month summary on the Daily page. You can crop it and fine-tune it before saving.</p>
+      ${t.banner ? `<div class="banner img" style="--banner:url('${t.banner}');height:110px"><div class="monthnav"><span class="label">${esc(monthLabel(thisMonth()))}</span></div></div>` : ''}
+      <div class="row wrap">${t.banner ? `<button class="btn primary" data-act="adjustImage" data-k="banner">${icon('edit')} Adjust</button>` : ''}<button class="btn ${t.banner ? '' : 'primary'}" data-act="setImage" data-k="banner">${t.banner ? 'Choose another' : 'Choose a banner image'}</button>${t.banner ? '<button class="btn ghost danger" data-act="clearImage" data-k="banner">Remove</button>' : ''}</div></section>
+    <section class="card pad"><h3>Background</h3><p class="small muted" style="margin-top:0">A photo behind the whole app, softened so text stays readable. Laptop and phone screens are different shapes, so you can set one for each. If you only set one, it's used on both.</p>
+      <div class="bgslots">${[['bg', 'Laptop', '🖥️'], ['bgPhone', 'Phone', '📱']].map(([k, l, e]) => `<div class="bgslot"><div class="bgthumb ${k}" ${t[k] ? `style="background-image:url('${t[k]}')"` : ''}>${t[k] ? '' : `<span>${e}<br>No ${l.toLowerCase()} background</span>`}</div>
+        <div class="row wrap">${t[k] ? `<button class="btn sm" data-act="adjustImage" data-k="${k}">${icon('edit')} Adjust</button>` : ''}<button class="btn sm ${t[k] ? '' : 'primary'}" data-act="setImage" data-k="${k}">${t[k] ? 'Change' : `Choose ${l.toLowerCase()} image`}</button>${t[k] ? `<button class="btn sm ghost danger" data-act="clearImage" data-k="${k}">Remove</button>` : ''}</div></div>`).join('')}</div>
+      ${t.bg || t.bgPhone ? `<label class="field" style="margin-top:14px"><span class="lab">Softening</span><input type="range" min="0.2" max="0.92" step="0.02" value="${t.bgDim ?? 0.55}" data-act-input="bgDim" style="width:100%"></label>` : ''}</section></div>`;
 }
 const setTheme = patch => { setSettings({ theme: { ...settings().theme, ...patch } }); applyTheme(); };
 actions.pickTheme = el => { const t = settings().theme; const patch = { [el.dataset.slot]: el.dataset.k }; if (t.mode !== 'system') patch.mode = el.dataset.slot; setTheme(patch); };
 actions.themeMode = el => setTheme({ mode: el.dataset.m });
 actions.resetColors = () => { const t = settings().theme; const custom = { ...t.custom }; delete custom[activeThemeId()]; setTheme({ custom }); };
-actions.setImage = async el => {
-  const f = await pickFile('image/*'); if (!f) return;
-  try { const url = await resizeImage(f, el.dataset.k === 'banner' ? 1400 : 1800); setTheme({ [el.dataset.k]: url }); toast(el.dataset.k === 'banner' ? 'Banner updated' : 'Background updated'); }
-  catch (e) { toast(e.message); }
-};
-actions.clearImage = el => setTheme({ [el.dataset.k]: null });
+// Images: the edited result syncs; the original photo and edit settings stay on this device so "Adjust" can re-crop from the full photo.
+async function runEditor(k, opts) {
+  const t = settings().theme;
+  const res = await editImage({ kind: k, shade: t.bannerShade ?? 0.35, ...opts });
+  if (!res) return;
+  S.device.images = { ...(S.device.images || {}), [k]: { source: res.source, params: res.params } };
+  persistDevice();
+  setTheme(k === 'banner' ? { banner: res.image, bannerShade: res.shade } : { [k]: res.image });
+  toast(k === 'banner' ? 'Banner updated' : 'Background updated');
+}
+actions.setImage = async el => { const f = await pickFile('image/*'); if (f) runEditor(el.dataset.k, { file: f }); };
+actions.adjustImage = el => { const k = el.dataset.k, saved = S.device.images?.[k]; runEditor(k, saved ? { source: saved.source, params: saved.params } : { source: settings().theme[k] }); };
+actions.clearImage = el => { const k = el.dataset.k; if (S.device.images) { delete S.device.images[k]; persistDevice(); } setTheme({ [k]: null }); };
 export const inputActions = {
   setColor: el => { const t = settings().theme, id = activeThemeId(); const custom = { ...t.custom, [id]: { ...(t.custom?.[id] || {}), [el.dataset.k]: el.value } }; S.db.settings.theme = { ...t, custom }; applyTheme(); el.closest('.colorrow').querySelector('.code').textContent = el.value; saveColorsSoon(); },
   bgDim: el => { S.db.settings.theme.bgDim = +el.value; applyTheme(); saveColorsSoon(); },
 };
 let colorT; const saveColorsSoon = () => { clearTimeout(colorT); colorT = setTimeout(() => setSettings({ theme: { ...settings().theme } }), 500); };
 
-// ================= Categories =================
-let catType = 'expense';
-function categories() {
-  const tops = catsOf(catType);
-  const hidden = all('categories').filter(c => c.type === catType && c.hidden && !c.parentId);
-  const count = {}; for (const t of txs()) if (t.categoryId) { const c = topCat(t.categoryId); if (c) count[c.id] = (count[c.id] || 0) + 1; }
-  const row = (c, i, arr) => { const subs = catsOf(catType, c.id); return `<li><div class="setitem"><span class="e">${esc(c.emoji || '🏷️')}</span><button class="grow link" style="color:var(--ink);text-align:left" data-act="editCat" data-id="${esc(c.id)}"><div class="t">${esc(c.name)}</div><div class="d">${count[c.id] || 0} entries${subs.length ? ' · ' + subs.map(s => esc(s.name)).join(', ') : ''}</div></button>
-    <button class="iconbtn" data-act="moveCat" data-id="${esc(c.id)}" data-d="-1" aria-label="Move up" ${i === 0 ? 'disabled style="opacity:.3"' : ''}>${icon('up')}</button><button class="iconbtn" data-act="moveCat" data-id="${esc(c.id)}" data-d="1" aria-label="Move down" ${i === arr.length - 1 ? 'disabled style="opacity:.3"' : ''}>${icon('down')}</button></div></li>`; };
-  return `<div class="stack" style="max-width:720px"><div class="row"><div class="seg"><button class="exp" data-act="catType" data-t="expense" aria-pressed="${catType === 'expense'}">Spending</button><button class="inc" data-act="catType" data-t="income" aria-pressed="${catType === 'income'}">Income</button></div><span class="grow"></span><button class="btn sm primary" data-act="editCat">${icon('plus')} Add category</button></div>
-    <section class="card"><ul class="setlist">${tops.map(row).join('')}</ul></section>
-    ${hidden.length ? `<h2>Hidden</h2><section class="card"><ul class="setlist">${hidden.map(c => `<li><button class="setitem" data-act="editCat" data-id="${esc(c.id)}"><span class="e">${esc(c.emoji || '🏷️')}</span><span class="grow t">${esc(c.name)}</span><span class="pill">Hidden</span></button></li>`).join('')}</ul></section>` : ''}</div>`;
-}
-actions.catType = el => { catType = el.dataset.t; rerender(); };
-actions.moveCat = el => {
-  const list = catsOf(catType); const i = list.findIndex(c => c.id === el.dataset.id), j = i + +el.dataset.d;
-  if (j < 0 || j >= list.length) return;
-  [list[i], list[j]] = [list[j], list[i]];
-  list.forEach((c, k) => { if (c.order !== k) put('categories', { ...c, order: k }, { silent: true }); });
-  changed({ coll: 'categories' });
-};
-actions.editCat = el => {
-  const c = el.dataset.id ? get('categories', el.dataset.id) : null;
-  const type = c?.type || catType;
-  const used = c ? txs().filter(t => t.categoryId === c.id).length : 0;
-  const parents = catsOf(type).filter(p => p.id !== c?.id);
-  const hasSubs = c && catsOf(type, c.id).length;
-  const sheet = openSheet({
-    title: c ? 'Edit category' : 'New category',
-    body: `<div class="two" style="grid-template-columns:80px 1fr"><label class="field"><span class="lab">Emoji</span><input class="input" id="c-emoji" value="${esc(c?.emoji || '')}" placeholder="🏷️" style="text-align:center;font-size:20px"></label>
-      <label class="field"><span class="lab">Name</span><input class="input" id="c-name" value="${esc(c?.name || '')}" placeholder="e.g. Coffee" autofocus></label></div>
-      ${hasSubs ? '' : `<label class="field"><span class="lab">Put it under</span><select class="input" id="c-parent"><option value="">Nothing (main category)</option>${parents.map(p => `<option value="${esc(p.id)}" ${c?.parentId === p.id ? 'selected' : ''}>${esc(p.emoji || '')} ${esc(p.name)}</option>`).join('')}</select><span class="hint">Subcategories roll up into their main category on the Stats page.</span></label>`}
-      ${c ? `<label class="switch"><input type="checkbox" id="c-hidden" ${c.hidden ? 'checked' : ''}> Hide from the picker (history kept)</label>` : ''}
-      ${c && used ? `<p class="small muted">${used} entries use this category.</p>` : ''}`,
-    foot: `${c ? `<button class="btn danger" data-delc>${icon('trash')} Delete</button>` : ''}<button class="btn primary" data-save>${c ? 'Save' : 'Add category'}</button>`,
-  });
-  sheet.querySelector('[data-save]').onclick = () => {
-    const name = $('#c-name', sheet).value.trim();
-    if (!name) { toast('Give it a name'); return; }
-    const parentId = $('#c-parent', sheet)?.value || (hasSubs ? null : null);
-    if (!c && all('categories').some(x => x.type === type && normName(x.name) === normName(name) && (x.parentId || null) === (parentId || null))) { toast('That category already exists'); return; }
-    put('categories', { ...(c || {}), name, emoji: $('#c-emoji', sheet).value.trim(), type, parentId: parentId || null, hidden: $('#c-hidden', sheet)?.checked || false, order: c?.order ?? 999 });
-    closeSheet(); toast(c ? 'Category saved' : `Added ${name}`);
-  };
-  sheet.querySelector('[data-delc]')?.addEventListener('click', async () => {
-    closeSheet();
-    if (used || hasSubs) {
-      const others = catsOf(type).filter(x => x.id !== c.id);
-      const s2 = openSheet({ title: `Delete ${c.name}`, body: `<p style="margin-top:0">${used} entries use this category${hasSubs ? ' and it has subcategories' : ''}. Move them to:</p><select class="input" id="mv">${others.map(o => `<option value="${esc(o.id)}">${esc(o.emoji || '')} ${esc(o.name)}</option>`).join('')}</select>`, foot: `<button class="btn" data-cancel>Cancel</button><button class="btn primary" style="background:var(--expense)" data-go>Move & delete</button>` });
-      s2.querySelector('[data-cancel]').onclick = closeSheet;
-      s2.querySelector('[data-go]').onclick = () => {
-        const to = $('#mv', s2).value;
-        for (const t of txs()) if (t.categoryId === c.id || get('categories', t.categoryId)?.parentId === c.id) put('transactions', { ...t, categoryId: to }, { silent: true });
-        for (const b of all('budgets')) if (b.categoryId === c.id) del('budgets', b.id, { silent: true });
-        for (const r of all('rules')) if (r.categoryId === c.id) put('rules', { ...r, categoryId: to }, { silent: true });
-        for (const s of catsOf(type, c.id)) del('categories', s.id, { silent: true });
-        del('categories', c.id); closeSheet(); toast(`Deleted ${c.name}`);
-      };
-      return;
-    }
-    if (await confirmDialog({ title: `Delete ${c.name}?`, message: 'Nothing uses this category.' })) { del('categories', c.id); toast('Category deleted', { action: 'Undo', onAction: () => undelete('categories', c.id) }); }
-  });
-};
+// ================= Categories (see cats.js) =================
+const categories = () => categoriesHTML();
 
 // ================= Currencies =================
 const COMMON = ['SGD', 'USD', 'JPY', 'MYR', 'EUR', 'GBP', 'AUD', 'HKD', 'KRW', 'THB', 'TWD', 'CNY', 'IDR', 'VND', 'PHP', 'INR', 'NZD', 'CAD', 'CHF'];
@@ -195,46 +142,6 @@ actions.fetchRates = async () => {
     toast(`Updated ${n} rate${n === 1 ? '' : 's'}`);
   } catch { toast("Couldn't reach the rates service. Check your connection, or type rates in yourself."); }
 };
-
-// ================= Budgets =================
-function budgets() {
-  const cats = catsOf('expense');
-  const b = Object.fromEntries(all('budgets').map(x => [x.categoryId || '_total', x]));
-  const avg = {};
-  const months = [1, 2, 3].map(i => addMonths(thisMonth(), -i));
-  for (const m of months) for (const t of monthTx(m)) if (t.type === 'expense') { const c = topCat(t.categoryId); if (c) avg[c.id] = (avg[c.id] || 0) + txMain(t) / 3; avg._total = (avg._total || 0) + txMain(t) / 3; }
-  const field = (key, emoji, name) => `<div class="accrow"><span class="ico">${esc(emoji)}</span><div class="grow"><div style="font-weight:600">${esc(name)}</div><div class="small muted">${avg[key] ? `Avg last 3 months: ${fmt(avg[key])}` : 'No recent spending'}</div></div>
-    <input class="input num" style="width:130px" inputmode="decimal" placeholder="No limit" data-budget="${esc(key)}" value="${b[key] ? b[key].amount : ''}" aria-label="Monthly budget for ${esc(name)}"></div>`;
-  return `<div class="stack" style="max-width:680px"><p class="muted" style="margin:0">Monthly limits in ${esc(mainCur())}. Leave a box empty for no limit. The Stats page shows how each month is tracking.</p>
-    <section class="card">${field('_total', '🧮', 'All spending')}</section>
-    <section class="card">${cats.map(c => field(c.id, c.emoji || '🏷️', c.name)).join('')}</section>
-    <div class="row"><button class="btn" data-act="budgetSuggest">Fill from my averages</button><span class="grow"></span><button class="btn primary" data-act="saveBudgets">Save budgets</button></div></div>`;
-}
-actions.budgetSuggest = () => {
-  const months = [1, 2, 3].map(i => addMonths(thisMonth(), -i)); const avg = {};
-  for (const m of months) for (const t of monthTx(m)) if (t.type === 'expense') { const c = topCat(t.categoryId); if (c) avg[c.id] = (avg[c.id] || 0) + txMain(t) / 3; avg._total = (avg._total || 0) + txMain(t) / 3; }
-  $$('[data-budget]').forEach(i => { const v = avg[i.dataset.budget]; if (v && !i.value) i.value = Math.ceil(v / 10) * 10; });
-  toast('Filled empty boxes with your 3-month averages, rounded up. Adjust and save.');
-};
-actions.saveBudgets = () => {
-  const ex = Object.fromEntries(all('budgets').map(x => [x.categoryId || '_total', x]));
-  for (const i of $$('[data-budget]')) {
-    const key = i.dataset.budget, v = parseFloat(i.value.replace(/,/g, ''));
-    if (v > 0) { if (!ex[key] || ex[key].amount !== v) put('budgets', { ...(ex[key] || {}), categoryId: key === '_total' ? null : key, amount: v }, { silent: true }); }
-    else if (ex[key]) del('budgets', ex[key].id, { silent: true });
-  }
-  changed({ coll: 'budgets' }); toast('Budgets saved'); location.hash = '#/stats';
-};
-
-// ================= Recurring =================
-function recurring() {
-  const list = all('recurring').sort((a, b) => (a.nextDate || '').localeCompare(b.nextDate || ''));
-  const freq = r => ({ daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[r.freq]);
-  return `<div class="stack" style="max-width:680px"><div class="row"><p class="muted grow" style="margin:0">Tally adds these on their dates, even if you only open the app later.</p><button class="btn sm primary" data-act="editRecurring">${icon('plus')} Add</button></div>
-    ${list.length ? `<section class="card"><ul class="setlist">${list.map(r => { const c = get('categories', r.template.categoryId); return `<li><button class="setitem" data-act="editRecurring" data-id="${esc(r.id)}"><span class="e">${r.template.type === 'transfer' ? '↔️' : esc(c?.emoji || '🔁')}</span><span class="grow"><div class="t">${esc(r.template.note || (c ? c.name : 'Repeating entry'))}</div><div class="d">Every ${r.interval > 1 ? r.interval + ' ' + freq(r) + 's' : freq(r)} · next ${r.paused ? 'paused' : esc(new Date(r.nextDate).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' }))}${r.endDate ? ' · ends ' + esc(r.endDate) : ''}</div></span>
-      <span class="num ${r.template.type === 'income' ? 'inc' : r.template.type === 'expense' ? 'exp' : ''}" style="font-weight:700">${fmt(r.template.type === 'expense' ? -r.template.amount : r.template.amount, get('accounts', r.template.accountId)?.currency)}</span></button></li>`; }).join('')}</ul></section>`
-      : `<div class="card empty"><div class="big">🔁</div><b>No repeating entries yet</b><p>Add your salary, phone bill, Spotify or rent once, and Tally logs them on schedule.</p><button class="btn primary" data-act="editRecurring">${icon('plus')} Add one</button></div>`}</div>`;
-}
 
 // ================= Rules =================
 function rules() {

@@ -1,6 +1,6 @@
 // Tally core: data model, local storage, money/date helpers, calculations, merge.
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 export const COLLS = ['accounts', 'categories', 'transactions', 'budgets', 'recurring', 'goals', 'goalEntries', 'rules', 'inbox', 'currencies', 'appMap'];
 
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -71,6 +71,7 @@ export const S = { db: null, device: null };
 const listeners = new Set();
 let saveTimer;
 export const onChange = fn => listeners.add(fn);
+export const offChange = fn => listeners.delete(fn);
 export function changed(info = {}) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(persist, 200);
