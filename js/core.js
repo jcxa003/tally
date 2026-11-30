@@ -1,6 +1,6 @@
 // Tally core: data model, local storage, money/date helpers, calculations, merge.
 
-export const APP_VERSION = '1.2.1';
+export const APP_VERSION = '1.3.0';
 export const COLLS = ['accounts', 'categories', 'transactions', 'budgets', 'recurring', 'goals', 'goalEntries', 'rules', 'inbox', 'currencies', 'appMap'];
 
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2));

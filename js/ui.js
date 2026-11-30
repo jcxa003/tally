@@ -80,8 +80,15 @@ function removeTop() {
 export function closeSheet() {
   if (!stack.length) return;
   removeTop();
-  if (!stack.length && guarded) { guarded = false; ignorePops++; history.back(); }
+  // Wait a moment before stepping back in history: if another sheet opens right away (a confirm
+  // dialog after closing an editor), it reuses this history entry instead of racing a pending back(),
+  // which used to send the page itself back one step (e.g. Categories → Settings).
+  if (!stack.length && guarded) {
+    clearTimeout(backTimer);
+    backTimer = setTimeout(() => { if (!stack.length && guarded) { guarded = false; ignorePops++; history.back(); } }, 60);
+  }
 }
+let backTimer;
 // Used on navigation: the URL already moved on, so the guard entry is simply left behind.
 export function closeAllSheets() { while (stack.length) removeTop(); guarded = false; }
 export const sheetOpen = () => stack.length > 0;

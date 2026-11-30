@@ -9,16 +9,16 @@ import { syncState, syncNow, isConfigured, testConnection, newSecret, connectLin
 import { editRecurring, openInbox, catLabel } from './views.js';
 import { categoriesHTML } from './cats.js';
 import { editImage } from './imgedit.js';
-import { openBudgets } from './budgets.js';
+import { openBudgets, warnAt, alertsOn, askNotifyPermission } from './budgets.js';
 
 let rerender = () => {};
 export const setSettingsRerender = fn => { rerender = fn; };
 const back = `<button class="iconbtn" data-act="go" data-r="settings" aria-label="Back to settings">${icon('chevL')}</button>`;
-export const settingsTitle = page => ({ appearance: 'Appearance', categories: 'Categories', currencies: 'Currencies', rules: 'Merchant rules', notifications: 'Bank notifications', sync: 'Google Drive sync', import: 'Import', export: 'Export & backup', security: 'App lock', general: 'Calendar & app' }[page] || 'Settings');
+export const settingsTitle = page => ({ appearance: 'Appearance', categories: 'Categories', currencies: 'Currencies', rules: 'Merchant rules', notifications: 'Bank notifications', sync: 'Google Drive sync', import: 'Import', export: 'Export & backup', security: 'App lock', general: 'Calendar & app', alerts: 'Alerts & reminders' }[page] || 'Settings');
 
 // ================= Index =================
 export function viewSettings(page) {
-  const pages = { appearance, categories, currencies, rules, notifications, sync: syncPage, import: importPage, export: exportPage, security, general };
+  const pages = { appearance, alerts: alertsPage, categories, currencies, rules, notifications, sync: syncPage, import: importPage, export: exportPage, security, general };
   // Budgets and repeating entries now live where they're used.
   if (page === 'budgets') { setTimeout(() => { location.hash = '#/goals'; setTimeout(openBudgets, 60); }); return ''; }
   if (page === 'recurring') { setTimeout(() => { location.hash = '#/goals'; }); return ''; }
@@ -31,7 +31,8 @@ export function viewSettings(page) {
       + item('notifications', '📲', 'Bank notifications', 'Log spending automatically from your phone'))}
     ${group('Look & feel', item('appearance', '🎨', 'Appearance', `${esc(THEMES[activeThemeId()]?.name || 'Custom')} theme, banner and background`)
       + item('general', '🗓️', 'Calendar & app', 'Week start, install, updates'))}
-    ${group('Organise', item('categories', '🏷️', 'Categories', 'Also editable from the add form')
+    ${group('Organise', item('alerts', '🔔', 'Alerts & reminders', alertsOn() ? `Budgets at ${Math.round(warnAt() * 100)}% and when over${settings().balanceReminder === false ? '' : ' · monthly balance check'}` : 'Budget alerts are off')
+      + item('categories', '🏷️', 'Categories', 'Also editable from the add form')
       + item('rules', '🪄', 'Merchant rules', all('rules').length ? `${all('rules').length} rule${all('rules').length > 1 ? 's' : ''}, e.g. Sukiya → Food` : 'e.g. Sukiya → Food, applied automatically')
       + item('currencies', '💱', 'Currencies', `Main currency ${esc(mainCur())} · ${all('currencies').length} in use`))}
     ${group('Your data', item('import', '📥', 'Import', 'Money Manager backup, bank statements, Tally backup')
@@ -41,24 +42,40 @@ export function viewSettings(page) {
 }
 function timeAgo(ms) { const s = (Date.now() - ms) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; return new Date(ms).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }); }
 
+// ================= Alerts & reminders =================
+function alertsPage() {
+  const s = settings(), on = alertsOn(), w = warnAt();
+  return `<div class="stack" style="max-width:720px">
+    <section class="card pad"><div class="row"><span style="font-size:24px">🎯</span><h3 class="grow" style="margin:0">Budget alerts</h3><label class="switch"><input type="checkbox" data-act-change="alertsOn" ${on ? 'checked' : ''}> ${on ? 'On' : 'Off'}</label></div>
+      <p class="small muted">A message appears when a budget is running low, and again when it goes over. Each alert shows once per budget per month.</p>
+      <div class="field" ${on ? '' : 'style="opacity:.5;pointer-events:none"'}><span class="lab">Warn me when a budget reaches</span>
+        <div class="seg" role="group" aria-label="Warn at">${[0.7, 0.8, 0.9].map(v => `<button data-act="alertAt" data-v="${v}" aria-pressed="${Math.abs(w - v) < 1e-9}">${v * 100}%</button>`).join('')}</div></div>
+      <label class="switch" ${on ? '' : 'style="opacity:.5;pointer-events:none"'}><input type="checkbox" data-act-change="alertsNotify" ${s.budgetNotify ? 'checked' : ''}> Also as notifications when Tally is in the background</label>
+      <p class="small muted" style="margin-bottom:0">Budgets themselves are set on the <button class="link" data-act="openBudgetsFromSettings">Plan tab</button>.</p></section>
+    <section class="card pad"><div class="row"><span style="font-size:24px">⚖️</span><h3 class="grow" style="margin:0">Monthly balance check</h3><label class="switch"><input type="checkbox" data-act-change="balanceReminder" ${s.balanceReminder === false ? '' : 'checked'}> ${s.balanceReminder === false ? 'Off' : 'On'}</label></div>
+      <p class="small muted" style="margin-bottom:0">A reminder on the Accounts tab when an account hasn't been compared with your bank for about a month.</p></section>
+    <section class="card pad"><div class="row"><span style="font-size:24px">📲</span><h3 class="grow" style="margin:0">Bank notifications</h3><button class="btn sm" data-act="go" data-r="settings/notifications">Set up</button></div>
+      <p class="small muted" style="margin-bottom:0">Different from the alerts above: this reads your bank's notifications on your phone and adds them to To review.</p></section></div>`;
+}
+actions.alertAt = el => { setSettings({ budgetWarnAt: +el.dataset.v }); toast(`Budget alerts at ${Math.round(+el.dataset.v * 100)}%`); };
+actions.openBudgetsFromSettings = () => { location.hash = '#/goals'; setTimeout(openBudgets, 80); };
+
 // ================= Appearance =================
 function appearance() {
   const t = settings().theme, id = activeThemeId(), c = themeColors(id);
-  const card = (k, slot) => { const th = THEMES[k], cc = themeColors(k); return `<button class="themecard" data-act="pickTheme" data-k="${k}" data-slot="${slot}" aria-pressed="${t[slot] === k}"><div class="sw"><span style="background:${cc.bg}"></span><span style="background:${cc.accent}"></span><span style="background:${cc.expense}"></span></div><div class="nm" style="background:${cc.surface};color:${cc.ink}">${esc(th.name)}</div></button>`; };
+  const card = k => { const th = THEMES[k], cc = themeColors(k); return `<button class="themecard" data-act="pickTheme" data-k="${k}" aria-pressed="${id === k}" aria-label="${esc(th.name)} (${th.dark ? 'dark' : 'light'})"><div class="sw"><span style="background:${cc.bg}"></span><span style="background:${cc.accent}"></span><span style="background:${cc.expense}"></span></div><div class="nm" style="background:${cc.surface};color:${cc.ink}">${esc(th.name)}</div></button>`; };
   const lights = Object.keys(THEMES).filter(k => !THEMES[k].dark), darks = Object.keys(THEMES).filter(k => THEMES[k].dark);
   const warn = [];
   if (contrast(c.ink, c.surface) < 4.5) warn.push('Text is hard to read on cards.');
   if (contrast(c.ink, c.bg) < 4.5) warn.push('Text is hard to read on the background.');
   if (contrast(c.expense, c.surface) < 3) warn.push('Spending amounts are faint.');
   return `<div class="stack" style="max-width:760px">
-    <section class="card pad"><h3>Mode</h3><div class="seg" role="group">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match device']].map(([k, l]) => `<button data-act="themeMode" data-m="${k}" aria-pressed="${t.mode === k}">${l}</button>`).join('')}</div>
-      <h3 style="margin-top:16px">Light theme</h3><div class="themegrid">${lights.map(k => card(k, 'light')).join('')}</div>
-      <h3 style="margin-top:16px">Dark theme</h3><div class="themegrid">${darks.map(k => card(k, 'dark')).join('')}</div></section>
+    <section class="card pad"><h3>Theme</h3><p class="small muted" style="margin-top:0">The first four are light, the last two are dark.</p><div class="themegrid">${[...lights, ...darks].map(card).join('')}</div></section>
     <section class="card pad"><div class="row"><h3 class="grow" style="margin:0">Colours for ${esc(THEMES[id].name)}</h3>${t.custom?.[id] ? `<button class="btn sm" data-act="resetColors">Reset</button>` : ''}</div>
       <p class="small muted">Changes apply to the theme you're using now.</p>
       ${COLOR_KEYS.map(([k, l]) => `<label class="colorrow"><input type="color" data-act-input="setColor" data-k="${k}" value="${c[k]}"><span class="grow">${l}</span><span class="code">${c[k]}</span></label>`).join('')}
       ${warn.length ? `<div class="callout warn small" style="margin-top:10px">${warn.join(' ')} Try a darker text colour or a lighter card colour.</div>` : ''}</section>
-    <section class="card pad"><h3>Banner</h3><p class="small muted" style="margin-top:0">Shown behind the month summary on the Daily page. You can crop it and fine-tune it before saving.</p>
+    <section class="card pad"><h3>Banner</h3><p class="small muted" style="margin-top:0">Shown behind the summary at the top of the Calendar tab. You can crop it and fine-tune it before saving.</p>
       ${t.banner ? `<div class="banner img" style="--banner:url('${t.banner}');height:110px"><div class="monthnav"><span class="label">${esc(monthLabel(thisMonth()))}</span></div></div>` : ''}
       <div class="row wrap">${t.banner ? `<button class="btn primary" data-act="adjustImage" data-k="banner">${icon('edit')} Adjust</button>` : ''}<button class="btn ${t.banner ? '' : 'primary'}" data-act="setImage" data-k="banner">${t.banner ? 'Choose another' : 'Choose a banner image'}</button>${t.banner ? '<button class="btn ghost danger" data-act="clearImage" data-k="banner">Remove</button>' : ''}</div></section>
     <section class="card pad"><h3>Background</h3><p class="small muted" style="margin-top:0">A photo behind the whole app, softened so text stays readable. Laptop and phone screens are different shapes, so you can set one for each. If you only set one, it's used on both.</p>
@@ -67,8 +84,8 @@ function appearance() {
       ${t.bg || t.bgPhone ? `<label class="field" style="margin-top:14px"><span class="lab">Softening</span><input type="range" min="0.2" max="0.92" step="0.02" value="${t.bgDim ?? 0.55}" data-act-input="bgDim" style="width:100%"></label>` : ''}</section></div>`;
 }
 const setTheme = patch => { setSettings({ theme: { ...settings().theme, ...patch } }); applyTheme(); };
-actions.pickTheme = el => { const t = settings().theme; const patch = { [el.dataset.slot]: el.dataset.k }; if (t.mode !== 'system') patch.mode = el.dataset.slot; setTheme(patch); };
-actions.themeMode = el => setTheme({ mode: el.dataset.m });
+// One choice: the theme you pick is the one you get (light or dark comes with it).
+actions.pickTheme = el => { const k = el.dataset.k, slot = THEMES[k]?.dark ? 'dark' : 'light'; setTheme({ [slot]: k, mode: slot }); };
 actions.resetColors = () => { const t = settings().theme; const custom = { ...t.custom }; delete custom[activeThemeId()]; setTheme({ custom }); };
 // Images: the edited result syncs; the original photo and edit settings stay on this device so "Adjust" can re-crop from the full photo.
 async function runEditor(k, opts) {
@@ -107,6 +124,9 @@ function currencies() {
       <p class="small muted" style="padding:0 16px 14px;margin:0">Past entries keep the rate from when you logged them. Rates here are used for new entries and for today's net worth.${settings().ratesAt ? ` Last updated ${new Date(settings().ratesAt).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' })}.` : ''}</p></section></div>`;
 }
 export const changeActions = {
+  alertsOn: el => setSettings({ budgetAlerts: el.checked }),
+  alertsNotify: async el => { if (el.checked && !(await askNotifyPermission())) { el.checked = false; return; } setSettings({ budgetNotify: el.checked }); },
+  balanceReminder: el => setSettings({ balanceReminder: el.checked }),
   rate: el => { const v = parseFloat(el.value); if (!(v > 0)) { toast('Enter a rate above 0'); return; } const c = get('currencies', el.dataset.code); put('currencies', { ...c, rate: v }); toast(`Rate for ${c.code} saved`); },
   mainCur: async el => {
     const to = el.value, from = mainCur();

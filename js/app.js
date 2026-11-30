@@ -1,13 +1,13 @@
 import { S, loadState, onChange, runRecurring, settings, persistDevice, sha256, all, debounce, thisMonth, today } from './core.js';
 import { $, $$, esc, icon, actions, toast, applyTheme, closeAllSheets, sheetOpen } from './ui.js';
-import { UI, setRerender, viewDaily, viewAccounts, inboxCount, openTxForm, openInbox } from './views.js';
-import { viewStats } from './stats.js';
+import { UI, calScale, setRerender, viewDaily, viewAccounts, inboxCount, openTxForm, openInbox } from './views.js';
+import { viewStats, statsChangeActions } from './stats.js';
 import { viewGoals } from './goals.js';
 import { checkBudgetAlerts } from './budgets.js';
 import { viewSettings, setSettingsRerender, settingsTitle, inputActions, changeActions, viewWelcome, connect } from './settings.js';
 import { syncNow, onSync, syncState, isConfigured, parseConnect } from './sync.js';
 
-const TABS = [['daily', 'Daily', 'calendar'], ['stats', 'Stats', 'chart'], ['goals', 'Plan', 'target'], ['accounts', 'Accounts', 'wallet']];
+const TABS = [['daily', 'Calendar', 'calendar'], ['stats', 'Stats', 'chart'], ['goals', 'Plan', 'target'], ['accounts', 'Accounts', 'wallet']];
 
 function shell() {
   $('#app').innerHTML = `<div class="shell">
@@ -31,7 +31,7 @@ function topbar() {
   if (base === 'settings') {
     return `${sub ? `<button class="iconbtn" data-act="go" data-r="settings" aria-label="Back">${icon('chevL')}</button>` : ''}<h1>${esc(settingsTitle(sub))}</h1>${syncBtn}`;
   }
-  const title = { daily: 'Daily', stats: 'Stats', goals: 'Plan', accounts: 'Net worth' }[base] || 'Tally';
+  const title = { daily: 'Calendar', stats: 'Stats', goals: 'Plan', accounts: 'Net worth' }[base] || 'Tally';
   return `<h1>${title}</h1>
     ${base === 'daily' ? `<button class="iconbtn" data-act="search" aria-label="Search">${icon('search')}</button>` : ''}
     ${syncBtn}
@@ -51,7 +51,7 @@ export function render() {
   const view = $('#view');
   const keepScroll = lastRoute === r ? window.scrollY : 0;
   $('#topbar').innerHTML = topbar();
-  document.body.classList.toggle('fit', base === 'daily' && UI.dailyMode === 'calendar');
+  document.body.classList.toggle('fit', base === 'daily' && (calScale() !== 'day' || UI.dailyMode === 'calendar'));
   document.body.dataset.route = base;
   view.innerHTML = base === 'stats' ? viewStats() : base === 'goals' ? viewGoals() : base === 'accounts' ? viewAccounts() : base === 'settings' ? viewSettings(sub) : viewDaily();
   // Category manager sheet (if open) stays in step too.
@@ -90,7 +90,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('dblclick', e => { const d = e.target.closest('.day[data-d]'); if (d && !sheetOpen()) openTxForm({ date: d.dataset.d }); });
 document.addEventListener('input', e => { const a = e.target.closest('[data-act-input]'); if (a) inputActions[a.dataset.actInput]?.(a, e); });
-document.addEventListener('change', e => { const a = e.target.closest('[data-act-change]'); if (a) changeActions[a.dataset.actChange]?.(a, e); });
+document.addEventListener('change', e => { const a = e.target.closest('[data-act-change]'); if (a) (changeActions[a.dataset.actChange] || statsChangeActions[a.dataset.actChange])?.(a, e); });
 document.addEventListener('keydown', e => {
   if (e.target.closest('input,textarea,select') || sheetOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'n') { e.preventDefault(); openTxForm(); }

@@ -1,6 +1,6 @@
 // Stats tab: summary tiles, budget, category breakdown (list or donut), spending pace, monthly trend, cash flow.
 import {
-  all, get, put, del, changed, txs, txMain, totals, monthTx, topCat, catsOf, thisMonth, addMonths, daysInMonth, monthLabel, parseYMD,
+  S, persistDevice, all, get, put, del, changed, txs, txMain, totals, monthTx, topCat, catsOf, thisMonth, addMonths, daysInMonth, monthLabel, parseYMD,
   today, fmt, fmtShort, mainCur,
 } from './core.js';
 import { esc, icon, actions, openSheet, closeSheet, toast, $, $$, themeColors, activeThemeId } from './ui.js';
@@ -44,7 +44,9 @@ actions.statsNav = el => {
 };
 actions.statsType = el => { UI.statsType = el.dataset.t; rerenderView(); };
 actions.statsAllCats = () => { UI.statsAllCats = !UI.statsAllCats; rerenderView(); };
-actions.statsView = el => { UI.statsView = el.dataset.v; rerenderView(); };
+// Bars or donut is remembered on this device.
+const statsView = () => S.device.statsView || 'list';
+actions.statsView = el => { S.device.statsView = el.dataset.v; persistDevice(); rerenderView(); };
 actions.gotoMonth = el => { UI.month = el.dataset.m; UI.statsPeriod = 'month'; rerenderView(); };
 
 export function viewStats() {
@@ -68,33 +70,23 @@ export function viewStats() {
   if (isYear()) { const months = year() === thisMonth().slice(0, 4) ? +thisMonth().slice(5) : 12; perLabel = 'Monthly average'; perVal = total / months; }
   else { const isCur = UI.month === thisMonth(); const days = isCur ? parseYMD(today()).getDate() : daysInMonth(UI.month); perLabel = 'Daily average'; perVal = total / (days || 1); }
   const top = br[0];
+  // Budget: managed on Plan; here it's just the context for the month you're looking at.
+  const bst = budgetStatus(UI.month);
+  const budgets = Object.fromEntries(bst.cats.map(b => [b.key, b.limit]));
+  if (bst.total) budgets._total = bst.total.limit;
+  const bt = type === 'expense' && !isYear() && bst.total && bst.total.limit > 0 ? bst.total : null;
+  const totalTile = bt
+    ? (() => { const pct = total / bt.limit, left = bt.limit - total; return `<button class="kpi kpibud" data-act="go" data-r="goals" title="Budgets are managed on the Plan tab"><div class="k">Total ${word} · budget ${fmt(bt.limit)}</div><div class="v num exp">${fmt(total)}</div>
+        <span class="meter thin"><span class="fill ${pct > 1 ? 'over' : pct >= 0.8 ? 'warn' : ''}" style="width:${Math.min(100, pct * 100)}%"></span></span><div class="s ${left < 0 ? 'exp' : ''}">${left >= 0 ? `${fmt(left)} left` : `${fmt(-left)} over budget`}</div></button>`; })()
+    : `<div class="kpi"><div class="k">Total ${word}</div><div class="v num ${type === 'expense' ? 'exp' : 'inc'}">${fmt(total)}</div>${type === 'expense' && !isYear() && !bst.total ? '<button class="s link" data-act="openBudgets">Set a budget</button>' : ''}</div>`;
   const kpis = `<div class="kpis">
-    <div class="kpi"><div class="k">Total ${word}</div><div class="v num ${type === 'expense' ? 'exp' : 'inc'}">${fmt(total)}</div></div>
+    ${totalTile}
     <div class="kpi"><div class="k">vs ${isYear() ? 'last year' : 'last month'}</div><div class="v num">${change == null ? '–' : `<span class="delta ${bad ? 'bad' : 'good'}">${change > 0 ? '▲' : '▼'} ${Math.abs(Math.round(change * 100))}%</span>`}</div><div class="s">${prevTotal ? fmt(prevTotal) + ' ' + (isYear() ? 'in ' + periodLabel(-1) : 'last month') : 'No data before'}</div></div>
     <div class="kpi"><div class="k">${perLabel}</div><div class="v num">${fmt(perVal)}</div></div>
     <div class="kpi"><div class="k">Biggest category</div><div class="v">${top ? `${esc(top.cat ? catEmoji(top.cat) : '❔')} ${esc(top.cat ? top.cat.name : 'Uncategorised')}` : '–'}</div>${top ? `<div class="s num">${fmt(top.total)} · ${Math.round(top.total / total * 100)}%</div>` : ''}</div></div>`;
 
-  // Budget summary (month view only). Limits include any rolled-over amount.
-  const bst = budgetStatus(UI.month);
-  const budgets = Object.fromEntries(bst.cats.map(b => [b.key, b.limit]));
-  if (bst.total) budgets._total = bst.total.limit;
-  let hero = '';
-  if (type === 'expense' && !isYear()) {
-    const t = bst.total;
-    if (t && t.limit > 0) {
-      const { isCur, pace, days, dayN } = bst;
-      const pct = total / t.limit, left = t.limit - total;
-      const perDay = isCur && left > 0 ? left / (days - dayN + 1) : 0;
-      const status = pct > 1 ? `<span class="pill warn">⚠ Over by ${fmt(total - t.limit)}</span>` : total > t.limit * pace * 1.1 && isCur ? `<span class="pill warn">⚠ Ahead of pace</span>` : `<span class="pill">✓ On track</span>`;
-      hero = `<section class="card pad budget-hero"><div class="row"><div class="grow"><div class="muted small">${t.implied ? 'All category budgets' : 'Monthly budget'}${t.carry && Math.abs(t.carry) >= 0.005 ? ` · ${fmt(t.carry, mainCur(), { sign: true })} rolled over` : ''}</div>
-        <div class="big num">${fmt(total)} <span class="muted" style="font-size:15px;font-weight:600">of ${fmt(t.limit)}</span></div></div>${status}</div>
-        <div class="meter" role="img" aria-label="${Math.round(pct * 100)}% of budget used"><div class="fill ${pct > 1 ? 'over' : ''}" style="width:${Math.min(100, pct * 100)}%"></div>${isCur ? `<div class="pace" style="left:${pace * 100}%" title="Where you'd be at an even pace"></div>` : ''}</div>
-        <div class="row"><div class="small muted grow">${left >= 0 ? `${fmt(left)} left${isCur ? ` · about ${fmt(perDay)} a day for the rest of the month` : ''}` : `${fmt(-left)} over budget`}</div><button class="btn sm" data-act="go" data-r="goals">All budgets</button></div></section>`;
-    } else hero = `<section class="card pad row"><span style="font-size:24px">🎯</span><div class="grow"><b>Set a monthly budget</b><div class="small muted">Budgets live on the Plan tab. See how much is left each month, overall or per category.</div></div><button class="btn sm primary" data-act="openBudgets">Set budgets</button></section>`;
-  }
-
   // Breakdown
-  const view = UI.statsView || 'list';
+  const view = statsView();
   const scale = isYear() ? 12 : 1;
   let body;
   if (!br.length) body = `<div class="empty"><div class="big">📊</div><b>No ${word} in ${esc(periodLabel())}</b><p>Pick another ${isYear() ? 'year' : 'month'}, or add a transaction.</p></div>`;
@@ -116,8 +108,10 @@ export function viewStats() {
   if (!isYear() && type === 'expense') cards.push(paceCard(budgets));
   cards.push(trendCard(type));
   cards.push(cashFlowCard());
-  const odd = cards.length % 2 === 1;
-  return head + kpis + `<div class="statgrid2">${hero ? hero.replace('<section class="card', '<section class="span2 card') : ''}${cards.map((c, i) => (odd && i === cards.length - 1 ? c.replace('<section class="card', '<section class="span2 card') : c)).join('')}</div>`;
+  // The category chart goes last: if it ends up alone on its row it gets the full width (12 months fit well).
+  const odd = (cards.length + 1) % 2 === 1;
+  cards.push(catTrendCard(type, br, budgets, odd));
+  return head + kpis + `<div class="statgrid2">${cards.map((c, i) => (odd && i === cards.length - 1 ? c.replace('<section class="card', '<section class="span2 card') : c)).join('')}</div>`;
 }
 
 // ---------- Donut ----------
@@ -195,9 +189,9 @@ function trendCard(type) {
   const note = !isYear() && avg ? `${esc(monthLabel(UI.month, { month: 'long' }))} is ${vals[cur] > avg ? `<b class="${type === 'expense' ? 'exp' : 'inc'}">${Math.round((vals[cur] / avg - 1) * 100)}% above</b>` : `<b>${Math.round((1 - vals[cur] / avg) * 100)}% below</b>`} the previous 5-month average of ${fmt(avg)}.` : isYear() ? `${fmt(vals.reduce((a, b) => a + b, 0))} across ${year()}.` : 'Your monthly totals.';
   return `<section class="card trend"><h3>${isYear() ? `${year()} by month` : 'Last 6 months'}</h3><div class="small muted" style="margin-bottom:8px">${note}</div>${avg && !isYear() ? '<div class="legend-inline small"><span><i class="dot"></i>Previous 5-month average</span><span>Click a bar to open that month</span></div>' : ''}${barChart(months, vals, cur, isYear() ? 0 : avg)}</section>`;
 }
-export function barChart(months, vals, curIdx = months.length - 1, avg = 0, { color = 'var(--accent)' } = {}) {
-  const W = 600, H = 220, top = 30, bottom = 30, max = Math.max(1, ...vals);
-  const bw = W / months.length, many = months.length > 8;
+export function barChart(months, vals, curIdx = months.length - 1, avg = 0, { color = 'var(--accent)', W = 600 } = {}) {
+  const H = 220, top = 30, bottom = 30, max = Math.max(1, ...vals);
+  const bw = W / months.length, many = months.length > 8 && W < 900;
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Monthly totals"><line class="grid" x1="0" x2="${W}" y1="${H - bottom}" y2="${H - bottom}"/>`;
   if (avg) { const ya = H - bottom - ((H - top - bottom) * avg) / max; s += `<line x1="0" x2="${W}" y1="${ya}" y2="${ya}" stroke="var(--muted)" stroke-dasharray="3 5" stroke-width="1.5"/>`; }
   months.forEach((m, i) => {
@@ -210,6 +204,43 @@ export function barChart(months, vals, curIdx = months.length - 1, avg = 0, { co
   });
   return s + '</svg>';
 }
+
+// ---------- One category over time: pick any category, see every month ----------
+const inCategory = (id, type) => {
+  const c = catOf(id);
+  return t => t.type === type && (c?.parentId ? t.categoryId === id : topCat(t.categoryId)?.id === id);
+};
+function catTrendCard(type, br, budgets, wide = false) {
+  const tops = catsOf(type);
+  if (!tops.length) return '';
+  const saved = S.device.trendCat?.[type];
+  const id = saved && catOf(saved) && !catOf(saved).deleted ? saved : br.find(x => x.cat)?.cat.id || tops[0].id;
+  const cat = catOf(id);
+  const months = isYear() ? Array.from({ length: 12 }, (_, i) => `${year()}-${String(i + 1).padStart(2, '0')}`) : Array.from({ length: 12 }, (_, i) => addMonths(UI.month, i - 11));
+  const f = inCategory(id, type);
+  const vals = months.map(m => monthTx(m).filter(f).reduce((s, t) => s + txMain(t), 0));
+  const cur = isYear() ? -1 : months.length - 1;
+  // Average from the first month with entries, so months before you started don't drag it down.
+  const firstIdx = vals.findIndex(v => v > 0);
+  const past = firstIdx < 0 ? [] : vals.filter((v, i) => i >= firstIdx && i !== cur);
+  const avg = past.length ? past.reduce((a, b) => a + b, 0) / past.length : 0;
+  const sum = vals.reduce((a, b) => a + b, 0);
+  const b = !cat?.parentId ? budgets[id] : 0;
+  const opts = tops.map(c => `<option value="${esc(c.id)}" ${c.id === id ? 'selected' : ''}>${esc(catEmoji(c) + ' ' + c.name)}</option>`
+    + catsOf(type, c.id).map(sc => `<option value="${esc(sc.id)}" ${sc.id === id ? 'selected' : ''}>&nbsp;&nbsp;&nbsp;&nbsp;${esc(c.name + ' › ' + sc.name)}</option>`).join('')).join('');
+  const color = !cat?.parentId ? (() => { const s = colourSlots(type).get(id); return s === undefined ? 'var(--accent)' : palette()[s]; })() : 'var(--accent)';
+  return `<section class="card trend cattrend"><div class="cardhead" style="padding:0;border:0;margin-bottom:6px"><h3 style="margin:0">Any category, month by month</h3>
+      <select class="input sm" data-act-change="trendCat" data-type="${type}" aria-label="Category">${opts}</select></div>
+    <div class="small muted" style="margin-bottom:8px">${sum ? `${fmt(sum)} over these 12 months · about <b>${fmt(avg)}</b> a month${b ? ` · budget ${fmt(b)}` : ''}` : `Nothing in ${esc(cat?.name || 'this category')} over these 12 months.`}</div>
+    ${avg ? '<div class="legend-inline small"><span><i class="dot"></i>Monthly average</span><span>Click a bar to open that month</span></div>' : ''}
+    ${barChart(months, vals, cur, avg, { color, W: wide ? 1200 : 600 })}
+    <button class="btn sm" style="align-self:flex-start;margin-top:8px" data-act="catDetail" data-id="${esc(id)}">See ${esc(cat?.name || '')} entries for ${esc(periodLabel())}</button></section>`;
+}
+export const statsChangeActions = {
+  trendCat: el => { (S.device.trendCat ||= {})[el.dataset.type] = el.value; persistDevice(); rerenderView(); },
+};
+// From anywhere (Categories page, Plan): open a category's spending for this month.
+actions.catStats = el => { const c = catOf(el.dataset.id); Object.assign(UI, { statsType: c?.type === 'income' ? 'income' : 'expense', statsPeriod: 'month', month: thisMonth() }); actions.catDetail(el); };
 
 // ---------- Cash flow: income vs spending, net shown under each month ----------
 function cashFlowCard() {
@@ -237,17 +268,19 @@ function cashFlowCard() {
 // ---------- Category detail ----------
 actions.catDetail = el => {
   const id = el.dataset.id, type = UI.statsType;
-  const inCat = t => { if (t.type !== type) return false; const c = topCat(t.categoryId); return id === '_none' ? !c : c?.id === id; };
+  const inCat = id === '_none' ? (t => t.type === type && !topCat(t.categoryId)) : inCategory(id, type);
   const list = periodTx(0).filter(inCat).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
   const cat = catOf(id);
   const subs = {};
   for (const t of list) { const c = catOf(t.categoryId); const k = c && c.parentId ? c.name : '(no subcategory)'; subs[k] = (subs[k] || 0) + txMain(t); }
-  const months = Array.from({ length: 6 }, (_, i) => addMonths(isYear() ? thisMonth() : UI.month, i - 5));
+  const months = Array.from({ length: 12 }, (_, i) => addMonths(isYear() ? thisMonth() : UI.month, i - 11));
   const vals = months.map(m => monthTx(m).filter(inCat).reduce((s, t) => s + txMain(t), 0));
+  const fi = vals.findIndex(v => v > 0), prior = fi < 0 ? [] : vals.slice(fi, -1);
+  const avg = prior.length ? prior.reduce((a, b) => a + b, 0) / prior.length : 0;
   const subList = Object.keys(subs).length > 1 ? `<div class="chips" style="margin-bottom:12px">${Object.entries(subs).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="chip">${esc(k)} <b class="num">${fmt(v)}</b></span>`).join('')}</div>` : '';
   openSheet({
     title: `${cat ? catEmoji(cat) + ' ' + cat.name : 'Uncategorised'} · ${periodLabel()}`, wide: true,
-    body: `<div class="trend" style="padding:0 0 8px">${barChart(months, vals, months.length - 1, 0)}</div>${subList}${id === '_none' ? '<p class="small muted" style="margin-top:0">Tap an entry to give it a category.</p>' : ''}
+    body: `<div class="small muted">Last 12 months${avg ? ` · about <b>${fmt(avg)}</b> a month on average` : ''}</div><div class="trend" style="padding:0 0 8px">${barChart(months, vals, months.length - 1, avg)}</div>${subList}${id === '_none' ? '<p class="small muted" style="margin-top:0">Tap an entry to give it a category.</p>' : ''}
       <div class="card" style="box-shadow:none;border:1px solid var(--line)"><ul class="txlist">${list.map(t => txRow(t, { showDate: true })).join('') || '<li class="empty">Nothing in this period.</li>'}</ul></div>`,
   });
 };

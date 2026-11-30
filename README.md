@@ -41,6 +41,21 @@ Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up s
 3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
 4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
 
+## What's new in 1.3
+
+- **Calendar tab** (was Daily) with **Day / Month / Year**:
+  - **Day:** the month calendar as before, with a list toggle.
+  - **Month:** the year's 12 months, coloured by spending. Pick one to see it week by week, with its top categories.
+  - **Year:** each year with a small month-by-month spending chart. Tap a month or week to zoom in.
+- **Stats:**
+  - Remembers Bars or Donut.
+  - A new **Any category, month by month** card shows 12 months for any category or subcategory.
+  - The Categories page has a 📊 button on each category.
+- **Budgets:** managed only on Plan. Stats shows the month's budget inside the Total spending tile.
+- **Alerts & reminders** in Settings: budget alerts on/off, warn at 70/80/90%, system notifications, and the monthly balance check reminder. The budget editor shows alerts at the top.
+- **Appearance:** one theme picker; the theme you pick is the one you get.
+- **Fixed:** deleting a category no longer sends you back to the main Settings page.
+
 ## What's new in 1.2.1
 
 - **Fixed:** on the phone, scrolling across the categories in the add form could open the category editor. Now only a deliberate long-press (finger held still for about half a second) opens it.

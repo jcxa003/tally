@@ -1,4 +1,4 @@
-// Main screens: Daily, Stats, Goals, Accounts, the transaction form, review inbox and search.
+// Main screens: Calendar (day / month / year), Stats, Goals, Accounts, the transaction form, review inbox and search.
 import {
   S, all, get, raw, put, del, undelete, changed, settings, uid, persistDevice, ACCOUNT_TYPES, KIND_LABEL, today, nowTime, thisMonth, addMonths, daysInMonth,
   monthLabel, dayLabel, parseYMD, addDays, advanceDate, mainCur, rateOf, fmt, round, accCur, txMain, txs, balances, netWorth, monthTx, totals,
@@ -85,7 +85,9 @@ function monthNav(mk, act = 'month') {
 }
 actions.month = el => {
   const d = +el.dataset.d;
-  UI.month = d === 0 ? thisMonth() : addMonths(UI.month, d);
+  if (calScale() === 'year') return;
+  // In the Month view the arrows move a whole year.
+  UI.month = d === 0 ? thisMonth() : addMonths(UI.month, calScale() === 'month' ? d * 12 : d);
   UI.selDay = UI.month === thisMonth() ? today() : UI.month + '-01';
   rerender();
 };
@@ -106,7 +108,22 @@ function scheduledIn(mk) {
 }
 
 // ================= DAILY =================
+// The Calendar tab zooms between Day (a month of days), Month (a year of months) and Year (all years).
+export const calScale = () => UI.calScale || S.device.calScale || 'day';
+actions.calScale = el => { UI.calScale = S.device.calScale = el.dataset.s; persistDevice(); rerender(); };
+const scaleSwitch = () => `<div class="seg sm scaleseg" role="group" aria-label="Zoom">${[['day', 'Day'], ['month', 'Month'], ['year', 'Year']].map(([k, l]) => `<button data-act="calScale" data-s="${k}" aria-pressed="${calScale() === k}">${l}</button>`).join('')}</div>`;
+const sumsHTML = tot => `<div class="sums"><div class="sum"><div class="k">Income</div><div class="v num inc">${fmt(tot.income)}</div></div>
+      <div class="sum"><div class="k">Spent</div><div class="v num exp">${fmt(tot.expense)}</div></div>
+      <div class="sum"><div class="k">Left over</div><div class="v num">${fmt(tot.net)}</div></div></div>`;
+function calBanner(nav, tot, extra = '') {
+  const t = settings().theme;
+  return `<section class="banner ${t.banner ? 'img' : ''}" ${t.banner ? `style="--banner:url('${t.banner}')"` : ''}>
+    <div class="row bannerrow">${nav}<span class="grow"></span>${scaleSwitch()}${extra}</div>${sumsHTML(tot)}</section>`;
+}
+
 export function viewDaily() {
+  if (calScale() === 'month') return viewMonths();
+  if (calScale() === 'year') return viewYears();
   const mk = UI.month, list = monthTx(mk), tot = totals(list);
   const t = settings().theme;
   const byDay = {};
@@ -117,14 +134,7 @@ export function viewDaily() {
   }
   const sched = scheduledIn(mk);
   const schedDays = new Set(sched.map(s => s.date));
-  const banner = `<section class="banner ${t.banner ? 'img' : ''}" ${t.banner ? `style="--banner:url('${t.banner}')"` : ''}>
-    <div class="row">${monthNav(mk)}<span class="grow"></span>
-      <div class="seg hide-mob" role="group" aria-label="View"><button data-act="dailyMode" data-m="calendar" aria-pressed="${UI.dailyMode === 'calendar'}">Calendar</button><button data-act="dailyMode" data-m="list" aria-pressed="${UI.dailyMode === 'list'}">List</button></div>
-      <button class="iconbtn hide-desk" data-act="dailyMode" data-m="${UI.dailyMode === 'calendar' ? 'list' : 'calendar'}" aria-label="Switch to ${UI.dailyMode === 'calendar' ? 'list' : 'calendar'} view">${icon(UI.dailyMode === 'calendar' ? 'list' : 'calendar')}</button>
-    </div>
-    <div class="sums"><div class="sum"><div class="k">Income</div><div class="v num inc">${fmt(tot.income)}</div></div>
-      <div class="sum"><div class="k">Spent</div><div class="v num exp">${fmt(tot.expense)}</div></div>
-      <div class="sum"><div class="k">Left over</div><div class="v num">${fmt(tot.net)}</div></div></div></section>`;
+  const banner = calBanner(monthNav(mk), tot, `<button class="iconbtn" data-act="dailyMode" data-m="${UI.dailyMode === 'calendar' ? 'list' : 'calendar'}" aria-label="Show this month as a ${UI.dailyMode === 'calendar' ? 'list' : 'calendar'}" data-tip="${UI.dailyMode === 'calendar' ? 'Show as a list' : 'Show as a calendar'}">${icon(UI.dailyMode === 'calendar' ? 'list' : 'calendar')}</button>`);
 
   if (!txs().length) {
     return banner + `<div class="card empty"><div class="big">🗓️</div><b>Nothing logged yet</b><p>Tap + to add your first expense, or import your old Money Manager data.</p>
@@ -166,6 +176,94 @@ export function viewDaily() {
   return banner + `<div class="daily cal-mode"><section class="card cal"><div class="cal-head">${head}</div><div class="cal-grid" style="--weeks:${weeks}">${cells}</div>
     <div class="heat-key"><span>Less spent</span><i style="background:color-mix(in srgb,var(--expense) 8%,var(--surface-2))"></i><i style="background:color-mix(in srgb,var(--expense) 24%,var(--surface-2))"></i><i style="background:color-mix(in srgb,var(--expense) 42%,var(--surface-2))"></i><span>More</span></div></section>${panel}</div>`;
 }
+// ---------- Month view: the 12 months of a year ----------
+const amtLines = (inc, exp) => `<span>${inc ? `<div class="a inc num"><span class="hide-desk">${fmtShort(inc)}</span><span class="hide-mob">${fmt(inc, mainCur(), { compact: inc >= 10000 })}</span></div>` : ''}${exp ? `<div class="a exp num"><span class="hide-desk">${fmtShort(exp)}</span><span class="hide-mob">${fmt(exp, mainCur(), { compact: exp >= 10000 })}</span></div>` : ''}</span>`;
+const heatOf = (v, max) => (v ? Math.round(6 + 36 * Math.sqrt(v / max)) : 0);
+function topCats(list, n = 5) {
+  const m = {};
+  for (const t of list) if (t.type === 'expense') { const c = topCat(t.categoryId); const k = c?.id || '_none'; m[k] = (m[k] || 0) + txMain(t); }
+  const total = Object.values(m).reduce((a, b) => a + b, 0);
+  const rows = Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, n);
+  if (!rows.length) return '';
+  return `<div class="panelsec"><div class="small muted panelh">Top spending</div>${rows.map(([k, v]) => { const c = k === '_none' ? null : catOf(k); return `<div class="toprow"><span class="ico">${esc(c ? catEmoji(c) : '❔')}</span><span class="nm">${esc(c ? c.name : 'Uncategorised')}</span><span class="track"><span class="fill" style="width:${(v / rows[0][1]) * 100}%"></span></span><span class="num">${fmt(v)}</span><span class="small muted num pct">${Math.round((v / total) * 100)}%</span></div>`; }).join('')}</div>`;
+}
+const sumRow = (label, tt, max, act) => `<button class="sumrow" ${act}><span class="nm">${label}</span><span class="track"><span class="fill" style="width:${max ? (tt.expense / max) * 100 : 0}%"></span></span><span class="num inc">${tt.income ? fmt(tt.income) : ''}</span><span class="num exp">${tt.expense ? fmt(-tt.expense) : ''}</span></button>`;
+
+function viewMonths() {
+  const y = UI.month.slice(0, 4), cur = thisMonth();
+  const months = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`);
+  const tots = months.map(m => totals(monthTx(m)));
+  const yearTot = tots.reduce((a, t) => ({ income: a.income + t.income, expense: a.expense + t.expense, net: a.net + t.net }), { income: 0, expense: 0, net: 0 });
+  const nav = `<div class="monthnav"><button class="iconbtn" data-act="month" data-d="-1" aria-label="Previous year">${icon('chevL')}</button><button class="label" data-act="month" data-d="0" title="Go to this year">${y}</button><button class="iconbtn" data-act="month" data-d="1" aria-label="Next year">${icon('chevR')}</button></div>`;
+  const banner = calBanner(nav, yearTot);
+  const sel = UI.selMonth?.startsWith(y) ? UI.selMonth : cur.startsWith(y) ? cur : `${y}-01`;
+  const max = Math.max(1, ...tots.map(t => t.expense));
+  const cells = months.map((m, i) => `<button class="day mcell ${m === cur ? 'today' : ''} ${m > cur ? 'future' : ''}" style="--heat:${heatOf(tots[i].expense, max)}%" data-act="selMonth" data-m="${m}" aria-pressed="${m === sel}" aria-label="${esc(monthLabel(m, { month: 'long', year: 'numeric' }))}: spent ${esc(fmt(tots[i].expense))}, income ${esc(fmt(tots[i].income))}">
+      <span class="d">${esc(monthLabel(m, { month: 'short' }))}</span>${amtLines(tots[i].income, tots[i].expense)}</button>`).join('');
+  return banner + `<div class="daily cal-mode"><section class="card cal"><div class="cal-grid months">${cells}</div>
+    <div class="heat-key"><span>Less spent</span><i style="background:color-mix(in srgb,var(--expense) 8%,var(--surface-2))"></i><i style="background:color-mix(in srgb,var(--expense) 24%,var(--surface-2))"></i><i style="background:color-mix(in srgb,var(--expense) 42%,var(--surface-2))"></i><span>More</span></div></section>${monthPanel(sel)}</div>`;
+}
+function monthPanel(mk) {
+  const list = monthTx(mk), tt = totals(list), n = daysInMonth(mk);
+  // Weeks of the month (by your week start), like a statement summary.
+  const ws = settings().weekStart ?? 1, weeks = [];
+  let start = 1;
+  for (let d = 1; d <= n; d++) {
+    const wd = parseYMD(`${mk}-${String(d).padStart(2, '0')}`).getDay();
+    const last = d === n || (wd + 1) % 7 === ws;
+    if (last) { weeks.push([start, d]); start = d + 1; }
+  }
+  const wt = weeks.map(([a, b]) => totals(list.filter(t => { const d = +t.date.slice(8); return d >= a && d <= b; })));
+  const wmax = Math.max(1, ...wt.map(t => t.expense));
+  const label = ([a, b]) => `${a === b ? a : `${a}–${b}`} ${esc(monthLabel(mk, { month: 'short' }))}`;
+  return `<section class="card daypanel"><div class="daypanel-scroll">
+    <div class="dayhead"><span>${esc(monthLabel(mk, { month: 'long', year: 'numeric' }))}</span><span class="small num">${tt.income ? `<span class="inc">${fmt(tt.income)}</span>` : ''} ${tt.expense ? `<span class="exp">${fmt(-tt.expense)}</span>` : ''}</span></div>
+    ${list.length ? `<div class="panelsec"><div class="small muted panelh">By week</div>${weeks.map((w, i) => sumRow(label(w), wt[i], wmax, `data-act="openWeek" data-m="${mk}" data-d="${w[0]}"`)).join('')}</div>${topCats(list)}`
+      : `<div class="empty"><b>No entries</b><p>${mk > thisMonth() ? 'This month is still ahead.' : 'Nothing was logged this month.'}</p></div>`}</div>
+    <div class="daypanel-foot"><button class="btn block" data-act="openMonth" data-m="${mk}">${icon('calendar')} See the days of ${esc(monthLabel(mk, { month: 'long' }))}</button></div></section>`;
+}
+actions.selMonth = el => { UI.selMonth = el.dataset.m; rerender(); };
+actions.openMonth = el => { UI.month = el.dataset.m; UI.selDay = el.dataset.m === thisMonth() ? today() : el.dataset.m + '-01'; UI.calScale = S.device.calScale = 'day'; persistDevice(); rerender(); };
+actions.openWeek = el => { UI.month = el.dataset.m; UI.selDay = `${el.dataset.m}-${String(el.dataset.d).padStart(2, '0')}`; UI.calScale = S.device.calScale = 'day'; persistDevice(); rerender(); };
+
+// ---------- Year view: every year you have entries for ----------
+function viewYears() {
+  const every = txs(), cy = +today().slice(0, 4);
+  const first = every.reduce((m, t) => (t.date && +t.date.slice(0, 4) < m ? +t.date.slice(0, 4) : m), cy);
+  const last = every.reduce((m, t) => (t.date && +t.date.slice(0, 4) > m ? +t.date.slice(0, 4) : m), cy);
+  const years = []; for (let y = first; y <= last; y++) years.push(String(y));
+  const yt = years.map(y => totals(every.filter(t => t.date?.startsWith(y))));
+  const allTot = yt.reduce((a, t) => ({ income: a.income + t.income, expense: a.expense + t.expense, net: a.net + t.net }), { income: 0, expense: 0, net: 0 });
+  const banner = calBanner(`<div class="monthnav"><span class="label">${years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : years[0]}</span></div>`, allTot);
+  const sel = years.includes(UI.selYear) ? UI.selYear : String(cy);
+  const max = Math.max(1, ...yt.map(t => t.expense));
+  const cols = Math.min(4, years.length);
+  // Each year carries a small month-by-month spending chart, on one shared scale so years compare fairly.
+  const monthSpend = years.map(y => Array.from({ length: 12 }, (_, i) => totals(monthTx(`${y}-${String(i + 1).padStart(2, '0')}`)).expense));
+  const mmax = Math.max(1, ...monthSpend.flat());
+  const ML = 'JFMAMJJASOND';
+  const cells = years.map((y, i) => `<button class="day mcell ycell ${+y === cy ? 'today' : ''} ${+y > cy ? 'future' : ''}" data-act="selYear" data-y="${y}" aria-pressed="${y === sel}" aria-label="${y}: spent ${esc(fmt(yt[i].expense))}, income ${esc(fmt(yt[i].income))}">
+      <span class="d">${y}</span>
+      <span class="spark" aria-hidden="true">${monthSpend[i].map((v, m) => `<span><i style="height:${v ? Math.max(3, (v / mmax) * 100) : 0}%"></i><b>${ML[m]}</b></span>`).join('')}</span>
+      <span class="ytot"><span><span class="k">Income</span><span class="num inc">${fmt(yt[i].income)}</span></span><span><span class="k">Spent</span><span class="num exp">${fmt(yt[i].expense)}</span></span><span><span class="k">Left over</span><span class="num">${fmt(yt[i].net)}</span></span></span></button>`).join('');
+  return banner + `<div class="daily cal-mode"><section class="card cal"><div class="cal-grid years" style="--cols:${cols};--weeks:${Math.ceil(years.length / cols)}">${cells}</div></section>${yearPanel(sel)}</div>`;
+}
+function yearPanel(y) {
+  const months = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`);
+  const list = txs().filter(t => t.date?.startsWith(y)), tt = totals(list);
+  const mt = months.map(m => totals(monthTx(m)));
+  const max = Math.max(1, ...mt.map(t => t.expense));
+  const live = months.filter((m, i) => mt[i].income || mt[i].expense).length;
+  return `<section class="card daypanel"><div class="daypanel-scroll">
+    <div class="dayhead"><span>${y}</span><span class="small num">${tt.income ? `<span class="inc">${fmt(tt.income)}</span>` : ''} ${tt.expense ? `<span class="exp">${fmt(-tt.expense)}</span>` : ''}</span></div>
+    ${list.length ? `<div class="panelsec"><div class="small muted panelh">By month${live ? ` · average spending ${fmt(tt.expense / live)} a month` : ''}</div>${months.map((m, i) => sumRow(esc(monthLabel(m, { month: 'short' })), mt[i], max, `data-act="openYearMonth" data-m="${m}"`)).join('')}</div>${topCats(list)}`
+      : `<div class="empty"><b>No entries in ${y}</b></div>`}</div>
+    <div class="daypanel-foot"><button class="btn block" data-act="openYear" data-y="${y}">${icon('calendar')} See the months of ${y}</button></div></section>`;
+}
+actions.selYear = el => { UI.selYear = el.dataset.y; rerender(); };
+actions.openYear = el => { const y = el.dataset.y; UI.month = y === thisMonth().slice(0, 4) ? thisMonth() : `${y}-01`; UI.selMonth = UI.month; UI.calScale = S.device.calScale = 'month'; persistDevice(); rerender(); };
+actions.openYearMonth = el => { UI.month = el.dataset.m; UI.selMonth = el.dataset.m; UI.calScale = S.device.calScale = 'month'; persistDevice(); rerender(); };
+
 function dayGroup(d, list, inPanel = false) {
   const items = list.filter(x => x.date === d).sort((a, b) => (b.time || '').localeCompare(a.time || ''));
   const tt = totals(items.filter(x => !x._scheduled));
@@ -213,7 +311,7 @@ const monthStart = () => thisMonth() + '-01';
 export const checksDue = () => checkable().filter(a => !a.lastChecked || a.lastChecked < addDays(monthStart(), -7));
 function balanceCheckNudge() {
   const due = checksDue();
-  if (!due.length || S.device.balCheckSnooze === thisMonth()) return '';
+  if (!due.length || settings().balanceReminder === false || S.device.balCheckSnooze === thisMonth()) return '';
   const never = due.filter(a => !a.lastChecked).length;
   return `<section class="card pad checknudge"><div class="row wrap"><span style="font-size:26px">⚖️</span><div class="grow" style="min-width:200px"><b>Monthly balance check</b>
     <div class="small muted">${due.length} account${due.length === 1 ? '' : 's'} ${never === due.length ? "haven't been checked yet" : 'not checked recently'}. Compare with your bank apps so small gaps don't build up. It takes about a minute.</div></div>

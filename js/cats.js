@@ -13,6 +13,7 @@ export function categoriesHTML(type = catState.type, { inSheet = false } = {}) {
   const row = (c, i, arr) => {
     const subs = catsOf(type, c.id);
     return `<li><div class="setitem"><span class="e">${esc(c.emoji || '🏷️')}</span><button class="grow link" style="color:var(--ink);text-align:left" data-act="editCat" data-id="${esc(c.id)}"><div class="t">${esc(c.name)}</div><div class="d">${count[c.id] || 0} entries${subs.length ? ' · ' + subs.map(s => esc(s.name)).join(', ') : ''}</div></button>
+      <button class="iconbtn" data-act="catStats" data-id="${esc(c.id)}" aria-label="See ${esc(c.name)} month by month" title="Spending month by month">${icon('chart')}</button>
       <button class="iconbtn" data-act="editCat" data-parent="${esc(c.id)}" data-type="${type}" aria-label="Add a subcategory to ${esc(c.name)}" title="Add subcategory">${icon('plus')}</button>
       <button class="iconbtn" data-act="moveCat" data-id="${esc(c.id)}" data-d="-1" aria-label="Move up" ${i === 0 ? 'disabled style="opacity:.3"' : ''}>${icon('up')}</button><button class="iconbtn" data-act="moveCat" data-id="${esc(c.id)}" data-d="1" aria-label="Move down" ${i === arr.length - 1 ? 'disabled style="opacity:.3"' : ''}>${icon('down')}</button></div></li>`;
   };

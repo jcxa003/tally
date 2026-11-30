@@ -55,12 +55,21 @@ export function budgetStatus(mk = thisMonth()) {
   return { mk, total, cats, days, dayN, isCur, pace: days ? dayN / days : 0 };
 }
 export const hasBudgets = () => all('budgets').length > 0;
+// The "running low" alert level, set in Settings > Alerts & reminders (70%, 80% or 90%).
+export const warnAt = () => settings().budgetWarnAt || 0.8;
+export const alertsOn = () => settings().budgetAlerts !== false;
+export async function askNotifyPermission() {
+  if (!('Notification' in window)) { toast("This browser can't show notifications"); return false; }
+  const p = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+  if (p !== 'granted') { toast('Notifications are blocked. Allow them in your browser settings for this site.'); return false; }
+  return true;
+}
 
 // One progress row (used on Plan).
 export function budgetRow(b, { pace = 0, isCur = false } = {}) {
   const name = b.key === '_total' ? 'All spending' : b.cat?.name || 'Category';
   const emoji = b.key === '_total' ? '🧮' : catEmo(b.cat);
-  const over = b.left < 0, warn = !over && b.pct >= 0.8;
+  const over = b.left < 0, warn = !over && b.pct >= warnAt();
   const p = Math.min(1, b.limit > 0 ? b.spent / b.limit : over ? 1 : 0);
   const carryTxt = b.rollover && Math.abs(b.carry) >= 0.005 ? `<span class="carry ${b.carry < 0 ? 'neg' : ''}" title="Rolled over from earlier months">↻ ${fmt(b.carry, mainCur(), { sign: true })}</span>` : b.rollover ? '<span class="carry" title="Unspent money carries into next month">↻ Rolls over</span>' : '';
   return `<button class="budrow ${over ? 'over' : warn ? 'warn' : ''}" ${b.key === '_total' ? 'data-act="openBudgets"' : `data-act="budCat" data-id="${esc(b.key)}"`}>
@@ -80,7 +89,7 @@ export function budgetsSection() {
   const head = (sub, btn) => `<div class="sectionhead"><div class="grow"><h2>Budgets</h2><div class="small muted">${sub}</div></div>${btn}</div>`;
   if (!st.total) {
     return head('Monthly spending limits, overall or per category.', '') + `<section class="card pad budget-empty"><div class="row wrap"><span style="font-size:30px">🎯</span>
-      <div class="grow" style="min-width:220px"><b>Set your first budget</b><div class="small muted">Pick a limit for the month, or for the categories you want to watch. Tally warns you at 80% and 100%, and unspent money can roll over to next month.</div></div>
+      <div class="grow" style="min-width:220px"><b>Set your first budget</b><div class="small muted">Pick a limit for the month, or for the categories you want to watch. Tally warns you when one is running low and when it goes over, and unspent money can roll over to next month.</div></div>
       <button class="btn primary" data-act="openBudgets">Set budgets</button></div></section>`;
   }
   const t = st.total, over = t.left < 0;
@@ -89,10 +98,11 @@ export function budgetsSection() {
   const ahead = st.isCur && t.spent > t.limit * st.pace * 1.1;
   const pill = over ? `<span class="pill warn">⚠ Over by ${fmt(-t.left)}</span>` : ahead ? '<span class="pill warn">Ahead of pace</span>' : '<span class="pill">✓ On track</span>';
   const cats = [...st.cats].sort((a, b) => b.pct - a.pct);
-  return head(`${esc(monthLabel(st.mk, { month: 'long' }))} · day ${st.dayN} of ${st.days}`, `<button class="btn sm" data-act="openBudgets">${icon('edit')} Edit budgets</button>`)
+  const bell = `<button class="link small" data-act="go" data-r="settings/alerts" title="Alerts & reminders">${alertsOn() ? `🔔 Alerts at ${Math.round(warnAt() * 100)}% and when over` : '🔕 Alerts off'}</button>`;
+  return head(`${esc(monthLabel(st.mk, { month: 'long' }))} · day ${st.dayN} of ${st.days} · ${bell}`, `<button class="btn sm" data-act="openBudgets">${icon('edit')} Edit budgets</button>`)
     + `<section class="card budgets-card"><div class="budtop"><div class="row"><div class="grow"><div class="small muted">${t.implied ? 'All category budgets' : 'Monthly budget'}${t.rollover && Math.abs(t.carry) >= 0.005 ? ` · includes ${fmt(t.carry, mainCur(), { sign: true })} rolled over` : ''}</div>
       <div class="big num">${fmt(over ? -t.left : t.left)} <span class="muted">${over ? 'over' : 'left'} of ${fmt(t.limit)}</span></div></div>${pill}</div>
-      <div class="meter"><div class="fill ${over ? 'over' : t.pct >= 0.8 ? 'warn' : ''}" style="width:${Math.min(100, t.pct * 100)}%"></div>${st.isCur ? `<div class="pace" style="left:${st.pace * 100}%" title="Where you'd be at an even pace"></div>` : ''}</div>
+      <div class="meter"><div class="fill ${over ? 'over' : t.pct >= warnAt() ? 'warn' : ''}" style="width:${Math.min(100, t.pct * 100)}%"></div>${st.isCur ? `<div class="pace" style="left:${st.pace * 100}%" title="Where you'd be at an even pace"></div>` : ''}</div>
       <div class="small muted">${fmt(t.spent)} spent${perDay ? ` · about <b class="num">${fmt(perDay)}</b> a day for the ${remainingDays === 1 ? 'last day' : `next ${remainingDays} days`}` : ''}</div></div>
       ${cats.length ? `<div class="budlist">${cats.map(b => budgetRow(b, st)).join('')}</div>` : `<div class="small muted" style="padding:0 16px 14px">Add category budgets to see which ones are running hot.</div>`}</section>`;
 }
@@ -110,7 +120,7 @@ export function checkBudgetAlerts({ silent = false } = {}) {
   const fresh = [];
   for (const b of items) {
     if (!(b.limit > 0)) continue;
-    const level = b.pct >= 1 ? 100 : b.pct >= 0.8 ? 80 : 0;
+    const level = b.pct >= 1 ? 100 : b.pct >= warnAt() ? 80 : 0;
     const k = `${mk}:${b.key}`, prev = seen[k] || 0;
     if (level !== prev) { seen[k] = level; dirty = true; if (level > prev) fresh.push({ ...b, level }); }
   }
@@ -144,21 +154,16 @@ export function openBudgets() {
   const s = settings();
   const el = openSheet({
     title: 'Monthly budgets', wide: true,
-    body: `<p class="muted small" style="margin-top:0">Limits in ${esc(mainCur())} per month. Leave a box empty for no limit. <b>Roll over</b> carries what's left into next month (and takes overspending off it), starting from ${esc(monthLabel(thisMonth(), { month: 'long' }))}.</p>
+    body: `<div class="alertstrip"><span class="e">🔔</span><div class="grow"><b>Alerts</b><div class="small muted">Warn me at <select class="input inline" id="bud-warn" aria-label="Warn at">${[0.7, 0.8, 0.9].map(v => `<option value="${v}" ${Math.abs(warnAt() - v) < 1e-9 ? 'selected' : ''}>${v * 100}%</option>`).join('')}</select> of a budget, and again when it goes over.</div>
+        <label class="switch small" style="margin-top:6px"><input type="checkbox" id="bud-notify" ${s.budgetNotify ? 'checked' : ''}> Also as notifications when Tally is in the background</label></div>
+        <label class="switch"><input type="checkbox" id="bud-alerts" ${alertsOn() ? 'checked' : ''}> On</label></div>
+      <p class="muted small">Limits in ${esc(mainCur())} per month. Leave a box empty for no limit. <b>Roll over</b> carries what's left into next month (and takes overspending off it), starting from ${esc(monthLabel(thisMonth(), { month: 'long' }))}.</p>
       <div class="card flat" style="margin-bottom:12px">${field('_total', '🧮', 'All spending')}</div>
-      <div class="card flat">${cats.map(c => field(c.id, c.emoji || '🏷️', c.name)).join('')}</div>
-      <h3 style="margin:18px 0 6px">Alerts</h3>
-      <label class="switch"><input type="checkbox" id="bud-alerts" ${s.budgetAlerts === false ? '' : 'checked'}> Tell me when a budget reaches 80% and when it goes over</label>
-      <label class="switch"><input type="checkbox" id="bud-notify" ${s.budgetNotify ? 'checked' : ''}> Also show them as system notifications when Tally is in the background</label>`,
+      <div class="card flat">${cats.map(c => field(c.id, c.emoji || '🏷️', c.name)).join('')}</div>`,
     foot: `<button class="btn" data-fill>Fill from my averages</button><button class="btn primary" data-save>Save budgets</button>`,
   });
   el.querySelector('[data-fill]').onclick = () => { $$('[data-budget]', el).forEach(i => { const v = avg[i.dataset.budget]; if (v && !i.value) i.value = Math.ceil(v / 10) * 10; }); toast('Filled empty boxes with your 3-month averages, rounded up'); };
-  $('#bud-notify', el).onchange = async e => {
-    if (!e.target.checked) return;
-    if (!('Notification' in window)) { e.target.checked = false; toast("This browser can't show notifications"); return; }
-    const p = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
-    if (p !== 'granted') { e.target.checked = false; toast('Notifications are blocked. Allow them in your browser settings for this site.'); }
-  };
+  $('#bud-notify', el).onchange = async e => { if (e.target.checked && !(await askNotifyPermission())) e.target.checked = false; };
   el.querySelector('[data-save]').onclick = () => {
     for (const i of $$('[data-budget]', el)) {
       const key = i.dataset.budget, v = parseFloat(i.value.replace(/,/g, ''));
@@ -170,7 +175,7 @@ export function openBudgets() {
         if (!cur || cur.amount !== v || !!cur.rollover !== roll) put('budgets', rec, { silent: true });
       } else if (cur) del('budgets', cur.id, { silent: true });
     }
-    setSettings({ budgetAlerts: $('#bud-alerts', el).checked, budgetNotify: $('#bud-notify', el).checked });
+    setSettings({ budgetAlerts: $('#bud-alerts', el).checked, budgetNotify: $('#bud-notify', el).checked, budgetWarnAt: +$('#bud-warn', el).value });
     clearBudgetCache();
     checkBudgetAlerts({ silent: true });
     changed({ coll: 'budgets' }); closeSheet(); toast('Budgets saved');
