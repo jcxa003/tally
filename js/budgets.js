@@ -81,7 +81,7 @@ export function budgetRow(b, { pace = 0, isCur = false } = {}) {
 }
 
 // Open a category's detail for this month's spending, whatever Stats was last showing.
-actions.budCat = el => { Object.assign(UI, { statsType: 'expense', statsPeriod: 'month', month: thisMonth() }); actions.catDetail(el); };
+actions.budCat = el => actions.catMonth({ dataset: { id: el.dataset.id, type: 'expense', m: thisMonth() } });
 
 // ---------- Plan tab section ----------
 export function budgetsSection() {

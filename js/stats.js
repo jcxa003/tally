@@ -1,6 +1,6 @@
 // Stats tab: summary tiles, budget, category breakdown (list or donut), spending pace, monthly trend, cash flow.
 import {
-  S, persistDevice, all, get, put, del, changed, txs, txMain, totals, monthTx, topCat, catsOf, thisMonth, addMonths, daysInMonth, monthLabel, parseYMD,
+  S, persistDevice, onChange, offChange, all, get, put, del, changed, txs, txMain, totals, monthTx, topCat, catsOf, thisMonth, addMonths, daysInMonth, monthLabel, parseYMD,
   today, fmt, fmtShort, mainCur,
 } from './core.js';
 import { esc, icon, actions, openSheet, closeSheet, toast, $, $$, themeColors, activeThemeId } from './ui.js';
@@ -22,13 +22,15 @@ function colourSlots(type) {
 }
 
 // ---------- period helpers ----------
+// Stats has its own month, so browsing Stats never moves the Calendar (and the other way round).
+const sm = () => (UI.statsMonth ||= thisMonth());
 const isYear = () => UI.statsPeriod === 'year';
-const year = () => UI.month.slice(0, 4);
+const year = () => sm().slice(0, 4);
 function periodTx(offset = 0) {
   if (isYear()) { const y = String(+year() + offset); return txs().filter(t => t.date?.startsWith(y)); }
-  return monthTx(addMonths(UI.month, offset));
+  return monthTx(addMonths(sm(), offset));
 }
-const periodLabel = (offset = 0) => isYear() ? String(+year() + offset) : monthLabel(addMonths(UI.month, offset), { month: 'long', year: 'numeric' });
+const periodLabel = (offset = 0) => isYear() ? String(+year() + offset) : monthLabel(addMonths(sm(), offset), { month: 'long', year: 'numeric' });
 function breakdown(list, type) {
   const map = new Map();
   for (const t of list) if (t.type === type) { const c = topCat(t.categoryId); const k = c ? c.id : '_none'; map.set(k, (map.get(k) || 0) + txMain(t)); }
@@ -38,8 +40,8 @@ function breakdown(list, type) {
 actions.statsPeriod = el => { UI.statsPeriod = el.dataset.p; rerenderView(); };
 actions.statsNav = el => {
   const d = +el.dataset.d;
-  if (d === 0) UI.month = thisMonth();
-  else UI.month = isYear() ? `${+year() + d}-${UI.month.slice(5)}` : addMonths(UI.month, d);
+  if (d === 0) UI.statsMonth = thisMonth();
+  else UI.statsMonth = isYear() ? `${+year() + d}-${sm().slice(5)}` : addMonths(sm(), d);
   rerenderView();
 };
 actions.statsType = el => { UI.statsType = el.dataset.t; rerenderView(); };
@@ -47,7 +49,7 @@ actions.statsAllCats = () => { UI.statsAllCats = !UI.statsAllCats; rerenderView(
 // Bars or donut is remembered on this device.
 const statsView = () => S.device.statsView || 'list';
 actions.statsView = el => { S.device.statsView = el.dataset.v; persistDevice(); rerenderView(); };
-actions.gotoMonth = el => { UI.month = el.dataset.m; UI.statsPeriod = 'month'; rerenderView(); };
+actions.gotoMonth = el => { UI.statsMonth = el.dataset.m; UI.statsPeriod = 'month'; rerenderView(); };
 
 export function viewStats() {
   const type = UI.statsType;
@@ -59,6 +61,7 @@ export function viewStats() {
 
   const head = `<div class="statsbar">
     <div class="monthnav"><button class="iconbtn" data-act="statsNav" data-d="-1" aria-label="Previous">${icon('chevL')}</button><button class="label" data-act="statsNav" data-d="0" title="Back to now">${esc(periodLabel())}</button><button class="iconbtn" data-act="statsNav" data-d="1" aria-label="Next">${icon('chevR')}</button></div>
+    ${(isYear() ? year() !== thisMonth().slice(0, 4) : sm() !== thisMonth()) ? `<button class="btn sm backnow" data-act="statsNav" data-d="0">${icon('chevL')} Back to ${isYear() ? 'this year' : 'this month'}</button>` : ''}
     <span class="grow"></span>
     <div class="seg" role="group" aria-label="Period"><button data-act="statsPeriod" data-p="month" aria-pressed="${!isYear()}">Month</button><button data-act="statsPeriod" data-p="year" aria-pressed="${isYear()}">Year</button></div>
     <div class="seg" role="group" aria-label="Show"><button class="exp" data-act="statsType" data-t="expense" aria-pressed="${type === 'expense'}">Spending</button><button class="inc" data-act="statsType" data-t="income" aria-pressed="${type === 'income'}">Income</button></div></div>`;
@@ -68,10 +71,10 @@ export function viewStats() {
   const bad = type === 'expense' ? change > 0 : change < 0;
   let perLabel, perVal;
   if (isYear()) { const months = year() === thisMonth().slice(0, 4) ? +thisMonth().slice(5) : 12; perLabel = 'Monthly average'; perVal = total / months; }
-  else { const isCur = UI.month === thisMonth(); const days = isCur ? parseYMD(today()).getDate() : daysInMonth(UI.month); perLabel = 'Daily average'; perVal = total / (days || 1); }
+  else { const isCur = sm() === thisMonth(); const days = isCur ? parseYMD(today()).getDate() : daysInMonth(sm()); perLabel = 'Daily average'; perVal = total / (days || 1); }
   const top = br[0];
   // Budget: managed on Plan; here it's just the context for the month you're looking at.
-  const bst = budgetStatus(UI.month);
+  const bst = budgetStatus(sm());
   const budgets = Object.fromEntries(bst.cats.map(b => [b.key, b.limit]));
   if (bst.total) budgets._total = bst.total.limit;
   const bt = type === 'expense' && !isYear() && bst.total && bst.total.limit > 0 ? bst.total : null;
@@ -144,7 +147,7 @@ function donut(br, total, type) {
 
 // ---------- Spending pace: cumulative spend this month vs last month (and budget) ----------
 function paceCard(budgets) {
-  const mk = UI.month, prevMk = addMonths(mk, -1), days = daysInMonth(mk);
+  const mk = sm(), prevMk = addMonths(mk, -1), days = daysInMonth(mk);
   const cum = m => { const n = daysInMonth(m), a = new Array(n).fill(0); for (const t of monthTx(m)) if (t.type === 'expense') a[+t.date.slice(8) - 1] += txMain(t); for (let i = 1; i < n; i++) a[i] += a[i - 1]; return a; };
   const cur = cum(mk), prev = cum(prevMk);
   const isCur = mk === thisMonth(), upto = isCur ? parseYMD(today()).getDate() : days;
@@ -181,15 +184,15 @@ function paceCard(budgets) {
 
 // ---------- Monthly trend: values always shown ----------
 function trendCard(type) {
-  const months = isYear() ? Array.from({ length: 12 }, (_, i) => `${year()}-${String(i + 1).padStart(2, '0')}`) : Array.from({ length: 6 }, (_, i) => addMonths(UI.month, i - 5));
+  const months = isYear() ? Array.from({ length: 12 }, (_, i) => `${year()}-${String(i + 1).padStart(2, '0')}`) : Array.from({ length: 6 }, (_, i) => addMonths(sm(), i - 5));
   const vals = months.map(m => { const t = totals(monthTx(m)); return type === 'expense' ? t.expense : t.income; });
   const cur = isYear() ? -1 : months.length - 1;
   const past = vals.filter((v, i) => i !== cur && v > 0);
   const avg = past.length ? past.reduce((a, b) => a + b, 0) / past.length : 0;
-  const note = !isYear() && avg ? `${esc(monthLabel(UI.month, { month: 'long' }))} is ${vals[cur] > avg ? `<b class="${type === 'expense' ? 'exp' : 'inc'}">${Math.round((vals[cur] / avg - 1) * 100)}% above</b>` : `<b>${Math.round((1 - vals[cur] / avg) * 100)}% below</b>`} the previous 5-month average of ${fmt(avg)}.` : isYear() ? `${fmt(vals.reduce((a, b) => a + b, 0))} across ${year()}.` : 'Your monthly totals.';
+  const note = !isYear() && avg ? `${esc(monthLabel(sm(), { month: 'long' }))} is ${vals[cur] > avg ? `<b class="${type === 'expense' ? 'exp' : 'inc'}">${Math.round((vals[cur] / avg - 1) * 100)}% above</b>` : `<b>${Math.round((1 - vals[cur] / avg) * 100)}% below</b>`} the previous 5-month average of ${fmt(avg)}.` : isYear() ? `${fmt(vals.reduce((a, b) => a + b, 0))} across ${year()}.` : 'Your monthly totals.';
   return `<section class="card trend"><h3>${isYear() ? `${year()} by month` : 'Last 6 months'}</h3><div class="small muted" style="margin-bottom:8px">${note}</div>${avg && !isYear() ? '<div class="legend-inline small"><span><i class="dot"></i>Previous 5-month average</span><span>Click a bar to open that month</span></div>' : ''}${barChart(months, vals, cur, isYear() ? 0 : avg)}</section>`;
 }
-export function barChart(months, vals, curIdx = months.length - 1, avg = 0, { color = 'var(--accent)', W = 600 } = {}) {
+export function barChart(months, vals, curIdx = months.length - 1, avg = 0, { color = 'var(--accent)', W = 600, click = m => `data-act="gotoMonth" data-m="${m}"` } = {}) {
   const H = 220, top = 30, bottom = 30, max = Math.max(1, ...vals);
   const bw = W / months.length, many = months.length > 8 && W < 900;
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Monthly totals"><line class="grid" x1="0" x2="${W}" y1="${H - bottom}" y2="${H - bottom}"/>`;
@@ -200,7 +203,7 @@ export function barChart(months, vals, curIdx = months.length - 1, avg = 0, { co
     s += `<path class="bar ${i === curIdx ? 'cur' : ''}" d="${d}" ${color !== 'var(--accent)' ? `style="fill:${color}"` : ''}/>`;
     if (vals[i]) s += `<text class="val ${many ? 'sm' : ''}" x="${x + w / 2}" y="${y - 8}" text-anchor="middle">${esc(fmtShort(vals[i]))}</text>`;
     s += `<text class="lbl" x="${x + w / 2}" y="${H - 8}" text-anchor="middle">${esc(monthLabel(m, { month: many ? 'narrow' : 'short' }))}</text>`;
-    s += `<rect x="${i * bw}" y="0" width="${bw}" height="${H}" fill="transparent" data-tip="${esc(monthLabel(m, { month: 'long', year: 'numeric' }))}: ${esc(fmt(vals[i]))}" data-act="gotoMonth" data-m="${m}" tabindex="0" style="cursor:pointer"/>`;
+    s += `<rect x="${i * bw}" y="0" width="${bw}" height="${H}" fill="transparent" data-tip="${esc(monthLabel(m, { month: 'long', year: 'numeric' }))}: ${esc(fmt(vals[i]))}" ${click(m)} tabindex="0" style="cursor:pointer"/>`;
   });
   return s + '</svg>';
 }
@@ -216,7 +219,7 @@ function catTrendCard(type, br, budgets, wide = false) {
   const saved = S.device.trendCat?.[type];
   const id = saved && catOf(saved) && !catOf(saved).deleted ? saved : br.find(x => x.cat)?.cat.id || tops[0].id;
   const cat = catOf(id);
-  const months = isYear() ? Array.from({ length: 12 }, (_, i) => `${year()}-${String(i + 1).padStart(2, '0')}`) : Array.from({ length: 12 }, (_, i) => addMonths(UI.month, i - 11));
+  const months = isYear() ? Array.from({ length: 12 }, (_, i) => `${year()}-${String(i + 1).padStart(2, '0')}`) : Array.from({ length: 12 }, (_, i) => addMonths(sm(), i - 11));
   const f = inCategory(id, type);
   const vals = months.map(m => monthTx(m).filter(f).reduce((s, t) => s + txMain(t), 0));
   const cur = isYear() ? -1 : months.length - 1;
@@ -232,19 +235,20 @@ function catTrendCard(type, br, budgets, wide = false) {
   return `<section class="card trend cattrend"><div class="cardhead" style="padding:0;border:0;margin-bottom:6px"><h3 style="margin:0">Any category, month by month</h3>
       <select class="input sm" data-act-change="trendCat" data-type="${type}" aria-label="Category">${opts}</select></div>
     <div class="small muted" style="margin-bottom:8px">${sum ? `${fmt(sum)} over these 12 months · about <b>${fmt(avg)}</b> a month${b ? ` · budget ${fmt(b)}` : ''}` : `Nothing in ${esc(cat?.name || 'this category')} over these 12 months.`}</div>
-    ${avg ? '<div class="legend-inline small"><span><i class="dot"></i>Monthly average</span><span>Click a bar to open that month</span></div>' : ''}
-    ${barChart(months, vals, cur, avg, { color, W: wide ? 1200 : 600 })}
-    <button class="btn sm" style="align-self:flex-start;margin-top:8px" data-act="catDetail" data-id="${esc(id)}">See ${esc(cat?.name || '')} entries for ${esc(periodLabel())}</button></section>`;
+    ${avg ? `<div class="legend-inline small"><span><i class="dot"></i>Monthly average</span><span>Tap a bar to see that month's ${esc(cat?.name || '')} entries</span></div>` : ''}
+    ${barChart(months, vals, cur, avg, { color, W: wide ? 1200 : 600, click: m => `data-act="catMonth" data-id="${esc(id)}" data-type="${type}" data-m="${m}"` })}
+    <button class="btn sm" style="align-self:flex-start;margin-top:8px" data-act="catMonth" data-id="${esc(id)}" data-type="${type}" data-m="${isYear() ? (year() === thisMonth().slice(0, 4) ? thisMonth() : year() + '-12') : sm()}">See ${esc(cat?.name || '')} entries</button></section>`;
 }
 export const statsChangeActions = {
   trendCat: el => { (S.device.trendCat ||= {})[el.dataset.type] = el.value; persistDevice(); rerenderView(); },
 };
 // From anywhere (Categories page, Plan): open a category's spending for this month.
-actions.catStats = el => { const c = catOf(el.dataset.id); Object.assign(UI, { statsType: c?.type === 'income' ? 'income' : 'expense', statsPeriod: 'month', month: thisMonth() }); actions.catDetail(el); };
+actions.catStats = el => { const c = catOf(el.dataset.id); openCatDetail({ id: el.dataset.id, type: c?.type === 'income' ? 'income' : 'expense', month: thisMonth() }); };
+actions.catMonth = el => openCatDetail({ id: el.dataset.id, type: el.dataset.type, month: el.dataset.m });
 
 // ---------- Cash flow: income vs spending, net shown under each month ----------
 function cashFlowCard() {
-  const months = isYear() ? Array.from({ length: 12 }, (_, i) => `${year()}-${String(i + 1).padStart(2, '0')}`) : Array.from({ length: 6 }, (_, i) => addMonths(UI.month, i - 5));
+  const months = isYear() ? Array.from({ length: 12 }, (_, i) => `${year()}-${String(i + 1).padStart(2, '0')}`) : Array.from({ length: 6 }, (_, i) => addMonths(sm(), i - 5));
   const t = months.map(m => totals(monthTx(m)));
   const W = 600, H = 240, top = 14, bottom = 52, max = Math.max(1, ...t.map(x => Math.max(x.income, x.expense)));
   const bw = W / months.length, many = months.length > 8;
@@ -266,21 +270,45 @@ function cashFlowCard() {
 }
 
 // ---------- Category detail ----------
-actions.catDetail = el => {
-  const id = el.dataset.id, type = UI.statsType;
+// A panel with its own month: tapping bars or the arrows changes only what the panel shows.
+// Closing it leaves Stats and the Calendar exactly where they were.
+actions.catDetail = el => openCatDetail({ id: el.dataset.id, type: UI.statsType, month: isYear() ? (year() === thisMonth().slice(0, 4) ? thisMonth() : year() + '-12') : sm(), period: UI.statsPeriod });
+export function openCatDetail({ id, type = 'expense', month = thisMonth(), period = 'month' }) {
   const inCat = id === '_none' ? (t => t.type === type && !topCat(t.categoryId)) : inCategory(id, type);
-  const list = periodTx(0).filter(inCat).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
   const cat = catOf(id);
-  const subs = {};
-  for (const t of list) { const c = catOf(t.categoryId); const k = c && c.parentId ? c.name : '(no subcategory)'; subs[k] = (subs[k] || 0) + txMain(t); }
-  const months = Array.from({ length: 12 }, (_, i) => addMonths(isYear() ? thisMonth() : UI.month, i - 11));
-  const vals = months.map(m => monthTx(m).filter(inCat).reduce((s, t) => s + txMain(t), 0));
-  const fi = vals.findIndex(v => v > 0), prior = fi < 0 ? [] : vals.slice(fi, -1);
-  const avg = prior.length ? prior.reduce((a, b) => a + b, 0) / prior.length : 0;
-  const subList = Object.keys(subs).length > 1 ? `<div class="chips" style="margin-bottom:12px">${Object.entries(subs).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="chip">${esc(k)} <b class="num">${fmt(v)}</b></span>`).join('')}</div>` : '';
-  openSheet({
-    title: `${cat ? catEmoji(cat) + ' ' + cat.name : 'Uncategorised'} · ${periodLabel()}`, wide: true,
-    body: `<div class="small muted">Last 12 months${avg ? ` · about <b>${fmt(avg)}</b> a month on average` : ''}</div><div class="trend" style="padding:0 0 8px">${barChart(months, vals, months.length - 1, avg)}</div>${subList}${id === '_none' ? '<p class="small muted" style="margin-top:0">Tap an entry to give it a category.</p>' : ''}
-      <div class="card" style="box-shadow:none;border:1px solid var(--line)"><ul class="txlist">${list.map(t => txRow(t, { showDate: true })).join('') || '<li class="empty">Nothing in this period.</li>'}</ul></div>`,
+  const st = { month, period };
+  const render = () => {
+    const isY = st.period === 'year', y = st.month.slice(0, 4);
+    const label = isY ? y : monthLabel(st.month, { month: 'long', year: 'numeric' });
+    const list = (isY ? txs().filter(t => t.date?.startsWith(y)) : monthTx(st.month)).filter(inCat).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+    const total = list.reduce((s, t) => s + txMain(t), 0);
+    const subs = {};
+    for (const t of list) { const c = catOf(t.categoryId); const k = c && c.parentId ? c.name : '(no subcategory)'; subs[k] = (subs[k] || 0) + txMain(t); }
+    // 12 bars ending this month (or the chosen month, if it's older than that)
+    const end = st.month > addMonths(thisMonth(), -12) && st.month <= thisMonth() ? thisMonth() : st.month;
+    const months = Array.from({ length: 12 }, (_, i) => addMonths(end, i - 11));
+    const vals = months.map(m => monthTx(m).filter(inCat).reduce((s, t) => s + txMain(t), 0));
+    const fi = vals.findIndex(v => v > 0), prior = fi < 0 ? [] : vals.slice(fi);
+    const avg = prior.length ? prior.reduce((a, b) => a + b, 0) / prior.length : 0;
+    const subList = Object.keys(subs).length > 1 ? `<div class="chips" style="margin:4px 0 12px">${Object.entries(subs).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="chip">${esc(k)} <b class="num">${fmt(v)}</b></span>`).join('')}</div>` : '';
+    return `<div class="catsheet-nav"><div class="monthnav"><button class="iconbtn" data-cd="-1" aria-label="Previous ${isY ? 'year' : 'month'}">${icon('chevL')}</button><span class="label">${esc(label)}</span><button class="iconbtn" data-cd="1" aria-label="Next ${isY ? 'year' : 'month'}">${icon('chevR')}</button></div>
+        <span class="grow"></span><div class="seg sm" role="group" aria-label="Period"><button data-cp="month" aria-pressed="${!isY}">Month</button><button data-cp="year" aria-pressed="${isY}">Year</button></div></div>
+      <div class="catsheet-total"><span class="num ${type === 'expense' ? 'exp' : 'inc'}">${fmt(total)}</span> <span class="small muted">in ${esc(label)} · ${list.length} ${list.length === 1 ? 'entry' : 'entries'}${avg ? ` · usually about ${fmt(avg)} a month` : ''}</span></div>
+      <div class="trend" style="padding:0 0 4px">${barChart(months, vals, isY ? -1 : months.indexOf(st.month), avg, { click: m => `data-pick="${m}"` })}</div>
+      <div class="small muted" style="margin:-2px 0 10px">Tap a bar to see that month.</div>
+      ${subList}${id === '_none' ? '<p class="small muted" style="margin-top:0">Tap an entry to give it a category.</p>' : ''}
+      <div class="card" style="box-shadow:none;border:1px solid var(--line)"><ul class="txlist">${list.map(t => txRow(t, { showDate: true })).join('') || `<li class="empty">No ${esc(cat?.name || '')} entries in ${esc(label)}.</li>`}</ul></div>`;
+  };
+  const el = openSheet({ title: cat ? `${catEmoji(cat)} ${cat.name}` : 'Uncategorised', wide: true, body: render() });
+  const redraw = () => { $('.sheet-body', el).innerHTML = render(); };
+  el.addEventListener('click', e => {
+    const pick = e.target.closest('[data-pick]'); if (pick) { st.month = pick.dataset.pick; st.period = 'month'; redraw(); return; }
+    const nav = e.target.closest('[data-cd]'); if (nav) { st.month = addMonths(st.month, st.period === 'year' ? 12 * +nav.dataset.cd : +nav.dataset.cd); redraw(); return; }
+    const per = e.target.closest('[data-cp]'); if (per) { st.period = per.dataset.cp; redraw(); }
   });
-};
+  // Entries edited from inside the panel show up straight away.
+  const live = info => { if (!info.coll || info.coll === 'transactions') redraw(); };
+  onChange(live);
+  const obs = new MutationObserver(() => { if (!el.isConnected) { offChange(live); obs.disconnect(); } });
+  obs.observe(document.body, { childList: true });
+}

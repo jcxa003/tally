@@ -1,5 +1,5 @@
 // Offline support: app files are cached; data never goes through here.
-const VERSION = 'tally-1.3.0';
+const VERSION = 'tally-1.3.2';
 const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/core.js', 'js/cats.js', 'js/stats.js', 'js/goals.js', 'js/budgets.js', 'js/mmexport.js', 'js/sqlitew.js', 'js/imgedit.js', 'js/ui.js', 'js/views.js', 'js/settings.js', 'js/sync.js', 'js/io.js', 'js/sqlite.js', 'apps-script/Code.gs', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); });

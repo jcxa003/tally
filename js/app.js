@@ -95,7 +95,7 @@ document.addEventListener('keydown', e => {
   if (e.target.closest('input,textarea,select') || sheetOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'n') { e.preventDefault(); openTxForm(); }
   if (e.key === '/') { e.preventDefault(); actions.search(); }
-  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && ['daily', 'stats'].includes(UI.route)) actions.month({ dataset: { d: e.key === 'ArrowLeft' ? '-1' : '1' } });
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && ['daily', 'stats'].includes(UI.route)) actions[UI.route === 'stats' ? 'statsNav' : 'month']({ dataset: { d: e.key === 'ArrowLeft' ? '-1' : '1' } });
 });
 
 // Tooltips for chart marks

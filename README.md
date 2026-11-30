@@ -41,6 +41,15 @@ Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up s
 3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
 4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
 
+## What's new in 1.3.2
+
+- **Calendar header stays still:** Day, Month and Year now share one layout. On phones the switch has its own full-width line, and the arrows and totals stay in the same place in every view.
+
+## What's new in 1.3.1
+
+- **Category panel:** tapping a bar in "Any category, month by month" (or a category anywhere) opens a panel with that category's entries for that month. Inside it you can tap other bars, use the arrows, or switch to the whole year. Closing it leaves everything where it was.
+- **Stats has its own month:** browsing Stats no longer moves the Calendar. When you're on another month, a **Back to this month** button appears.
+
 ## What's new in 1.3
 
 - **Calendar tab** (was Daily) with **Day / Month / Year**:

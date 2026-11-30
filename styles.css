@@ -556,7 +556,15 @@ body.fit .daypanel-scroll { flex: 1; min-height: 0; overflow: auto; }
 .banner.img .scaleseg button { color: rgba(255,255,255,.85); }
 .banner.img .scaleseg button[aria-pressed="true"] { background: rgba(255,255,255,.92); color: #111; }
 .bannerrow { gap: 8px; }
-@media (max-width: 520px) { .bannerrow { flex-wrap: wrap; row-gap: 6px; } .bannerrow .scaleseg { order: 3; } .bannerrow .monthnav .label { min-width: 0; } }
+.iconbtn.spacer { visibility: hidden; pointer-events: none; }
+/* The month/year label keeps one width, so the arrows stay put whichever view you're in. */
+.bannerrow .monthnav .label { min-width: 8.2em; text-align: center; white-space: nowrap; }
+/* Phones: the Day / Month / Year switch always gets its own full-width line. */
+@media (max-width: 599px) {
+  .bannerrow { flex-wrap: wrap; row-gap: 8px; }
+  .bannerrow .scaleseg { order: 3; flex: 1 0 100%; display: flex; }
+  .bannerrow .scaleseg button { flex: 1; padding: 6px 0; }
+}
 .cal-grid.months { grid-template-columns: repeat(4, minmax(0, 1fr)); --weeks: 3; }
 .cal-grid.years { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); }
 @media (max-width: 599px) { .cal-grid.months { grid-template-columns: repeat(3, minmax(0, 1fr)); --weeks: 4; } }
@@ -603,3 +611,11 @@ select.input.inline { display: inline-block; width: auto; height: 30px; padding:
 .ycell .ytot .k { display: block; font-size: 11px; color: var(--muted); }
 .ycell .ytot .num { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 @media (max-width: 599px) { .ycell .ytot { grid-template-columns: 1fr; gap: 2px; } .ycell .ytot > span { display: flex; justify-content: space-between; gap: 6px; } .ycell .ytot .k { display: inline; } }
+
+/* ---- v1.3.1: category panel ---- */
+.catsheet-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.catsheet-nav .monthnav .label { font-size: 18px; font-weight: 700; min-width: 150px; text-align: center; }
+.catsheet-total { margin: 2px 0 8px; }
+.catsheet-total .num { font-size: 22px; font-weight: 800; }
+.backnow { gap: 4px; }
+.backnow svg { width: 16px; height: 16px; }

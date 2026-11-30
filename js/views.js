@@ -115,10 +115,13 @@ const scaleSwitch = () => `<div class="seg sm scaleseg" role="group" aria-label=
 const sumsHTML = tot => `<div class="sums"><div class="sum"><div class="k">Income</div><div class="v num inc">${fmt(tot.income)}</div></div>
       <div class="sum"><div class="k">Spent</div><div class="v num exp">${fmt(tot.expense)}</div></div>
       <div class="sum"><div class="k">Left over</div><div class="v num">${fmt(tot.net)}</div></div></div>`;
+// Same row layout in Day, Month and Year (invisible spacers where a view has no button),
+// so switching views never makes the header jump.
+const SPACER = '<span class="iconbtn spacer" aria-hidden="true"></span>';
 function calBanner(nav, tot, extra = '') {
   const t = settings().theme;
   return `<section class="banner ${t.banner ? 'img' : ''}" ${t.banner ? `style="--banner:url('${t.banner}')"` : ''}>
-    <div class="row bannerrow">${nav}<span class="grow"></span>${scaleSwitch()}${extra}</div>${sumsHTML(tot)}</section>`;
+    <div class="row bannerrow">${nav}<span class="grow"></span>${scaleSwitch()}${extra || SPACER}</div>${sumsHTML(tot)}</section>`;
 }
 
 export function viewDaily() {
@@ -234,7 +237,7 @@ function viewYears() {
   const years = []; for (let y = first; y <= last; y++) years.push(String(y));
   const yt = years.map(y => totals(every.filter(t => t.date?.startsWith(y))));
   const allTot = yt.reduce((a, t) => ({ income: a.income + t.income, expense: a.expense + t.expense, net: a.net + t.net }), { income: 0, expense: 0, net: 0 });
-  const banner = calBanner(`<div class="monthnav"><span class="label">${years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : years[0]}</span></div>`, allTot);
+  const banner = calBanner(`<div class="monthnav">${SPACER}<span class="label">${years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : years[0]}</span>${SPACER}</div>`, allTot);
   const sel = years.includes(UI.selYear) ? UI.selYear : String(cy);
   const max = Math.max(1, ...yt.map(t => t.expense));
   const cols = Math.min(4, years.length);
