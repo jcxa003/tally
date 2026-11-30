@@ -41,6 +41,10 @@ Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up s
 3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
 4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
 
+## What's new in 1.3.3
+
+- **Budgets on Plan:** the big number can show what's left or what's spent. Tap the number, or use the Left / Spent switch. Your choice is remembered.
+
 ## What's new in 1.3.2
 
 - **Calendar header stays still:** Day, Month and Year now share one layout. On phones the switch has its own full-width line, and the arrows and totals stay in the same place in every view.

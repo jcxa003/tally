@@ -83,6 +83,10 @@ export function budgetRow(b, { pace = 0, isCur = false } = {}) {
 // Open a category's detail for this month's spending, whatever Stats was last showing.
 actions.budCat = el => actions.catMonth({ dataset: { id: el.dataset.id, type: 'expense', m: thisMonth() } });
 
+// The big number shows what's left or what's spent; tap it (or the switch) to flip. Remembered per device.
+const showSpent = () => S.device.budShow === 'spent';
+actions.budShow = el => { S.device.budShow = el.dataset.v; persistDevice(); changed({ coll: 'ui' }); };
+
 // ---------- Plan tab section ----------
 export function budgetsSection() {
   const st = budgetStatus();
@@ -94,16 +98,19 @@ export function budgetsSection() {
   }
   const t = st.total, over = t.left < 0;
   const remainingDays = st.days - st.dayN + 1;
-  const perDay = t.left > 0 && st.isCur ? t.left / remainingDays : 0;
+  const perDay = t.left > 0 && st.isCur && remainingDays > 1 ? t.left / remainingDays : 0;
   const ahead = st.isCur && t.spent > t.limit * st.pace * 1.1;
   const pill = over ? `<span class="pill warn">⚠ Over by ${fmt(-t.left)}</span>` : ahead ? '<span class="pill warn">Ahead of pace</span>' : '<span class="pill">✓ On track</span>';
   const cats = [...st.cats].sort((a, b) => b.pct - a.pct);
   const bell = `<button class="link small" data-act="go" data-r="settings/alerts" title="Alerts & reminders">${alertsOn() ? `🔔 Alerts at ${Math.round(warnAt() * 100)}% and when over` : '🔕 Alerts off'}</button>`;
   return head(`${esc(monthLabel(st.mk, { month: 'long' }))} · day ${st.dayN} of ${st.days} · ${bell}`, `<button class="btn sm" data-act="openBudgets">${icon('edit')} Edit budgets</button>`)
     + `<section class="card budgets-card"><div class="budtop"><div class="row"><div class="grow"><div class="small muted">${t.implied ? 'All category budgets' : 'Monthly budget'}${t.rollover && Math.abs(t.carry) >= 0.005 ? ` · includes ${fmt(t.carry, mainCur(), { sign: true })} rolled over` : ''}</div>
-      <div class="big num">${fmt(over ? -t.left : t.left)} <span class="muted">${over ? 'over' : 'left'} of ${fmt(t.limit)}</span></div></div>${pill}</div>
+      ${showSpent()
+        ? `<button class="big num budbig" data-act="budShow" data-v="left" title="Show what's left instead">${fmt(t.spent)} <span class="muted">spent of ${fmt(t.limit)}</span></button>`
+        : `<button class="big num budbig" data-act="budShow" data-v="spent" title="Show what's spent instead">${fmt(over ? -t.left : t.left)} <span class="muted">${over ? 'over' : 'left'} of ${fmt(t.limit)}</span></button>`}</div>
+      <div class="budright">${pill}<div class="seg sm" role="group" aria-label="Big number shows"><button data-act="budShow" data-v="left" aria-pressed="${!showSpent()}">Left</button><button data-act="budShow" data-v="spent" aria-pressed="${showSpent()}">Spent</button></div></div></div>
       <div class="meter"><div class="fill ${over ? 'over' : t.pct >= warnAt() ? 'warn' : ''}" style="width:${Math.min(100, t.pct * 100)}%"></div>${st.isCur ? `<div class="pace" style="left:${st.pace * 100}%" title="Where you'd be at an even pace"></div>` : ''}</div>
-      <div class="small muted">${fmt(t.spent)} spent${perDay ? ` · about <b class="num">${fmt(perDay)}</b> a day for the ${remainingDays === 1 ? 'last day' : `next ${remainingDays} days`}` : ''}</div></div>
+      <div class="small muted">${showSpent() ? (over ? `${fmt(-t.left)} over` : `${fmt(t.left)} left`) : `${fmt(t.spent)} spent`}${perDay ? ` · about <b class="num">${fmt(perDay)}</b> a day for the ${remainingDays === 1 ? 'last day' : `next ${remainingDays} days`}` : ''}</div></div>
       ${cats.length ? `<div class="budlist">${cats.map(b => budgetRow(b, st)).join('')}</div>` : `<div class="small muted" style="padding:0 16px 14px">Add category budgets to see which ones are running hot.</div>`}</section>`;
 }
 

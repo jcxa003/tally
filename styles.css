@@ -619,3 +619,7 @@ select.input.inline { display: inline-block; width: auto; height: 30px; padding:
 .catsheet-total .num { font-size: 22px; font-weight: 800; }
 .backnow { gap: 4px; }
 .backnow svg { width: 16px; height: 16px; }
+.budbig { display: block; border: 0; background: none; padding: 0; margin: 2px 0 0; color: var(--ink); font: inherit; font-size: 26px; font-weight: 800; letter-spacing: -.02em; text-align: left; cursor: pointer; }
+.budbig .muted { font-size: 15px; font-weight: 600; }
+.budright { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+@media (max-width: 599px) { .budbig .muted { display: block; margin-top: 2px; } }
