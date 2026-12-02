@@ -91,6 +91,52 @@ document.addEventListener('click', e => {
 document.addEventListener('dblclick', e => { const d = e.target.closest('.day[data-d]'); if (d && !sheetOpen()) openTxForm({ date: d.dataset.d }); });
 document.addEventListener('input', e => { const a = e.target.closest('[data-act-input]'); if (a) inputActions[a.dataset.actInput]?.(a, e); });
 document.addEventListener('change', e => { const a = e.target.closest('[data-act-change]'); if (a) (changeActions[a.dataset.actChange] || statsChangeActions[a.dataset.actChange])?.(a, e); });
+// ---------- Swipe between months on the Calendar (phones and tablets) ----------
+// Day view: one month per swipe. Month view: one year. A swipe has to be clearly sideways, so
+// scrolling the day's entries still works, and swipes starting at the very edge are left to the
+// phone's own back gesture.
+let swipe = null;
+const swipeTarget = () => $('#view .daily');
+document.addEventListener('touchstart', e => {
+  swipe = null;
+  if (UI.route !== 'daily' || calScale() === 'year' || sheetOpen() || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  if (!e.target.closest('#view') || e.target.closest('input, select, textarea, .seg')) return;
+  if (t.clientX < 24 || t.clientX > innerWidth - 24) return;
+  swipe = { x: t.clientX, y: t.clientY, at: Date.now(), dir: null };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!swipe) return;
+  const t = e.touches[0], dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+  if (!swipe.dir && (Math.abs(dx) > 12 || Math.abs(dy) > 12)) swipe.dir = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'h' : 'v';
+  if (swipe.dir !== 'h') return;
+  const el = swipeTarget(); if (!el) return;
+  el.style.transition = 'none';
+  el.style.transform = `translateX(${dx * 0.45}px)`;
+  el.style.opacity = String(Math.max(0.4, 1 - Math.abs(dx) / 600));
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  const s = swipe; swipe = null;
+  if (!s || s.dir !== 'h') return;
+  const dx = e.changedTouches[0].clientX - s.x, fast = Math.abs(dx) > 30 && Date.now() - s.at < 250;
+  const el = swipeTarget();
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (Math.abs(dx) < 70 && !fast) { // not far enough: spring back
+    if (el) { el.style.transition = 'transform .2s ease, opacity .2s ease'; el.style.transform = ''; el.style.opacity = ''; }
+    return;
+  }
+  const d = dx < 0 ? 1 : -1; // swipe left = next month
+  actions.month({ dataset: { d: String(d) } });
+  navigator.vibrate?.(8);
+  const fresh = swipeTarget();
+  if (fresh && !reduce) {
+    fresh.style.transition = 'none';
+    fresh.style.transform = `translateX(${d * 40}px)`; fresh.style.opacity = '0.3';
+    requestAnimationFrame(() => requestAnimationFrame(() => { fresh.style.transition = 'transform .22s ease-out, opacity .22s ease-out'; fresh.style.transform = ''; fresh.style.opacity = ''; }));
+  }
+});
+document.addEventListener('touchcancel', () => { if (swipe?.dir === 'h') { const el = swipeTarget(); if (el) { el.style.transform = ''; el.style.opacity = ''; } } swipe = null; });
+
 document.addEventListener('keydown', e => {
   if (e.target.closest('input,textarea,select') || sheetOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'n') { e.preventDefault(); openTxForm(); }

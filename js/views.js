@@ -284,6 +284,7 @@ export function viewAccounts() {
   const months = Array.from({ length: 12 }, (_, i) => addMonths(thisMonth(), i - 11));
   const series = months.map(m => netWorth(m === thisMonth() ? today() : `${m}-${String(daysInMonth(m)).padStart(2, '0')}`).total);
   const accs = accountsSorted(UI.showArchived);
+  const nArch = all('accounts').filter(a => a.archived).length;
   const groups = { spend: [], invest: [], liability: [] };
   for (const a of accs) groups[ACCOUNT_TYPES[a.type]?.kind || 'spend'].push(a);
   const groupHTML = Object.entries(groups).filter(([, l]) => l.length).map(([k, l]) => {
@@ -300,11 +301,11 @@ export function viewAccounts() {
       <div class="line-chart" style="margin-top:14px">${lineChart(months, series)}</div>
       <div class="small muted">Foreign balances use today's rates. Update investment values from each account.</div></section>
     ${balanceCheckNudge()}
-    <div class="row wrap" style="margin:16px 0 10px"><h2 style="margin:0" class="grow">Accounts</h2>
-      <label class="switch small"><input type="checkbox" data-act="toggleArchived" ${UI.showArchived ? 'checked' : ''}> Show archived</label>
-      <button class="btn sm" data-act="balanceCheck">⚖️ Check balances</button>
+    <div class="acchead"><h2>Accounts</h2><span class="grow"></span>
+      <button class="btn sm" data-act="balanceCheck" aria-label="Check balances">⚖️ <span class="hide-mob">Check balances</span><span class="hide-desk">Check</span></button>
       <button class="btn sm primary" data-act="newAccount">${icon('plus')} Add</button></div>
-    <div class="stack">${groupHTML || '<div class="card empty"><b>No accounts yet</b></div>'}</div>`;
+    <div class="stack">${groupHTML || '<div class="card empty"><b>No accounts yet</b></div>'}</div>
+    ${nArch ? `<div class="archlink"><button class="btn ghost sm" data-act="toggleArchived">🗄️ ${UI.showArchived ? 'Hide archived accounts' : `Show ${nArch} archived account${nArch === 1 ? '' : 's'}`}</button></div>` : ''}`;
 }
 // ---------- Monthly balance check ----------
 // Compare Tally's balance with what the bank shows, and fix any gap with a balance correction
@@ -316,9 +317,9 @@ function balanceCheckNudge() {
   const due = checksDue();
   if (!due.length || settings().balanceReminder === false || S.device.balCheckSnooze === thisMonth()) return '';
   const never = due.filter(a => !a.lastChecked).length;
-  return `<section class="card pad checknudge"><div class="row wrap"><span style="font-size:26px">⚖️</span><div class="grow" style="min-width:200px"><b>Monthly balance check</b>
-    <div class="small muted">${due.length} account${due.length === 1 ? '' : 's'} ${never === due.length ? "haven't been checked yet" : 'not checked recently'}. Compare with your bank apps so small gaps don't build up. It takes about a minute.</div></div>
-    <button class="btn sm" data-act="snoozeCheck">Later</button><button class="btn sm primary" data-act="balanceCheck">Check now</button></div></section>`;
+  return `<section class="card pad checknudge"><div class="cn-top"><span class="e">⚖️</span><div class="grow"><b>Monthly balance check</b>
+    <div class="small muted">${due.length} account${due.length === 1 ? '' : 's'} ${never === due.length ? "haven't been checked yet" : 'not checked recently'}. Compare with your bank apps so small gaps don't build up. It takes about a minute.</div></div></div>
+    <div class="cn-actions"><button class="btn sm" data-act="snoozeCheck">Remind me next month</button><button class="btn sm primary" data-act="balanceCheck">Check now</button></div></section>`;
 }
 actions.snoozeCheck = () => { S.device.balCheckSnooze = thisMonth(); persistDevice(); rerender(); toast("OK, I'll remind you next month"); };
 actions.balanceCheck = () => openBalanceCheck();
@@ -410,7 +411,7 @@ function lineChart(months, vals) {
   months.forEach((m, i) => { s += `<span>${i % 3 === 2 || i === months.length - 1 ? esc(monthLabel(m, { month: 'short' })) : ''}</span>`; });
   return s + '</div>';
 }
-actions.toggleArchived = el => { UI.showArchived = el.checked; rerender(); };
+actions.toggleArchived = () => { UI.showArchived = !UI.showArchived; rerender(); };
 actions.newAccount = () => accountForm();
 actions.openAccount = el => openAccount(el.dataset.id);
 export function openAccount(id) {
@@ -422,14 +423,19 @@ export function openAccount(id) {
     title: a.name, wide: true,
     body: `<div class="muted small">${esc(ACCOUNT_TYPES[a.type]?.label)} · ${esc(a.currency)}</div><div style="font-size:30px;font-weight:800" class="num">${fmt(bal, a.currency)}</div>
       ${a.currency !== mainCur() ? `<div class="muted num">≈ ${fmt(bal * rateOf(a.currency))}</div>` : ''}${a.note ? `<p class="small muted">${esc(a.note)}</p>` : ''}
-      <div class="row wrap" style="margin:14px 0"><button class="btn primary" data-a="bal">${inv ? '📈 Update value' : '⚖️ Update balance'}</button><button class="btn" data-a="xfer">${icon('arrows')} Transfer</button><button class="btn" data-a="edit">${icon('edit')} Edit</button></div>
+      <div class="accacts"><button class="btn primary" data-a="bal">${inv ? '📈 Update value' : '⚖️ Update balance'}</button><button class="btn" data-a="xfer">${icon('arrows')} Transfer</button><button class="btn" data-a="edit">${icon('edit')} Edit</button>
+        <span class="grow"></span><button class="btn ghost" data-a="arch">🗄️ ${a.archived ? 'Unarchive' : 'Archive'}</button><button class="btn ghost danger" data-a="del">${icon('trash')} Delete</button></div>
       ${inv ? '<div class="callout small" style="margin-bottom:14px">Investment accounts are tracked by value. When you check MooMoo, Webull or IBKR, tap Update value and enter what it shows. The change is recorded as a value update, so it never counts as income or spending.</div>' : ''}
       <h3>Activity</h3>${list.length ? `<div class="card" style="box-shadow:none;border:1px solid var(--line)"><ul class="txlist">${list.slice(0, 60).map(t => txRow(t, { showDate: true })).join('')}</ul></div>${list.length > 60 ? `<p class="small muted">Showing the latest 60 of ${list.length}.</p>` : ''}` : '<p class="small muted">No activity yet.</p>'}`,
   });
   el.addEventListener('click', e => {
     const k = e.target.closest('[data-a]')?.dataset.a; if (!k) return;
     closeSheet();
-    setTimeout(() => { if (k === 'bal') balanceForm(a); if (k === 'edit') accountForm(a); if (k === 'xfer') openTxForm({ type: 'transfer', accountId: a.id }); }, 50);
+    setTimeout(() => {
+      if (k === 'bal') balanceForm(a); if (k === 'edit') accountForm(a); if (k === 'xfer') openTxForm({ type: 'transfer', accountId: a.id });
+      if (k === 'del') deleteAccountFlow(a);
+      if (k === 'arch') { const on = !a.archived; put('accounts', { ...a, archived: on }); toast(on ? `${a.name} archived. It's hidden from the list and pickers, history kept.` : `${a.name} is back in your accounts`, { action: 'Undo', onAction: () => put('accounts', { ...a }) }); }
+    }, 50);
   });
 }
 function balanceForm(a) {

@@ -623,3 +623,20 @@ select.input.inline { display: inline-block; width: auto; height: 30px; padding:
 .budbig .muted { font-size: 15px; font-weight: 600; }
 .budright { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 @media (max-width: 599px) { .budbig .muted { display: block; margin-top: 2px; } }
+
+/* ---- v1.3.4: Accounts ---- */
+.acchead { display: flex; align-items: center; gap: 8px; margin: 18px 0 10px; }
+.acchead h2 { margin: 0; }
+.archlink { display: flex; justify-content: center; margin: 12px 0 4px; }
+.checknudge .cn-top { display: flex; gap: 12px; align-items: flex-start; }
+.checknudge .cn-top .e { font-size: 26px; line-height: 1.1; }
+.checknudge .cn-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.accacts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
+@media (max-width: 599px) { .accacts .grow { flex-basis: 100%; height: 0; } }
+@media (max-width: 599px) {
+  .accacts { display: grid; grid-template-columns: 1fr 1fr; }
+  .accacts > :first-child { grid-column: 1 / -1; }
+  .accacts .grow { display: none; }
+  .accacts .btn { justify-content: center; }
+  .accacts .btn.ghost { border: 1px solid var(--line); }
+}

@@ -41,6 +41,15 @@ Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up s
 3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
 4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
 
+## What's new in 1.3.4
+
+- **Accounts tab tidied:**
+  - The header has just **Check** and **Add**.
+  - "Show archived" is a link under the list, shown only when you have archived accounts.
+  - The balance check card is more compact.
+- **Deleting accounts:** tap an account to open it, then use **Delete**. You can archive it or delete it with its entries, and Undo works for both. Archive is there too.
+- **Swipe on the Calendar (phone):** swipe left or right to change month in Day view, or year in Month view.
+
 ## What's new in 1.3.3
 
 - **Budgets on Plan:** the big number can show what's left or what's spent. Tap the number, or use the Left / Spent switch. Your choice is remembered.
