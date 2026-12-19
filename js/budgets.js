@@ -47,8 +47,10 @@ export function budgetStatus(mk = thisMonth()) {
   let total = null;
   if (map._total) total = line('_total', map._total, mk);
   else if (cats.length) {
-    const limit = cats.reduce((s, x) => s + x.limit, 0), spent = spentIn(mk)._total;
-    total = { key: '_total', implied: true, base: cats.reduce((s, x) => s + x.base, 0), carry: cats.reduce((s, x) => s + x.carry, 0), limit, spent, left: limit - spent, pct: limit > 0 ? spent / limit : 0 };
+    // No overall budget: the summary covers only the categories that have one, so spending
+    // elsewhere doesn't count against limits you never set. That spending is reported separately.
+    const limit = cats.reduce((s, x) => s + x.limit, 0), spent = cats.reduce((s, x) => s + x.spent, 0);
+    total = { key: '_total', implied: true, unbudgeted: Math.max(0, spentIn(mk)._total - spent), nCats: cats.length, base: cats.reduce((s, x) => s + x.base, 0), carry: cats.reduce((s, x) => s + x.carry, 0), limit, spent, left: limit - spent, pct: limit > 0 ? spent / limit : 0 };
   }
   const days = daysInMonth(mk), isCur = mk === thisMonth();
   const dayN = isCur ? parseYMD(today()).getDate() : mk < thisMonth() ? days : 0;
@@ -104,13 +106,14 @@ export function budgetsSection() {
   const cats = [...st.cats].sort((a, b) => b.pct - a.pct);
   const bell = `<button class="link small" data-act="go" data-r="settings/alerts" title="Alerts & reminders">${alertsOn() ? `🔔 Alerts at ${Math.round(warnAt() * 100)}% and when over` : '🔕 Alerts off'}</button>`;
   return head(`${esc(monthLabel(st.mk, { month: 'long' }))} · day ${st.dayN} of ${st.days} · ${bell}`, `<button class="btn sm" data-act="openBudgets">${icon('edit')} Edit budgets</button>`)
-    + `<section class="card budgets-card"><div class="budtop"><div class="row"><div class="grow"><div class="small muted">${t.implied ? 'All category budgets' : 'Monthly budget'}${t.rollover && Math.abs(t.carry) >= 0.005 ? ` · includes ${fmt(t.carry, mainCur(), { sign: true })} rolled over` : ''}</div>
+    + `<section class="card budgets-card"><div class="budtop"><div class="row"><div class="grow"><div class="small muted">${t.implied ? `Your ${t.nCats} budgeted categor${t.nCats === 1 ? 'y' : 'ies'}` : 'Monthly budget'}${t.rollover && Math.abs(t.carry) >= 0.005 ? ` · includes ${fmt(t.carry, mainCur(), { sign: true })} rolled over` : ''}</div>
       ${showSpent()
         ? `<button class="big num budbig" data-act="budShow" data-v="left" title="Show what's left instead">${fmt(t.spent)} <span class="muted">spent of ${fmt(t.limit)}</span></button>`
         : `<button class="big num budbig" data-act="budShow" data-v="spent" title="Show what's spent instead">${fmt(over ? -t.left : t.left)} <span class="muted">${over ? 'over' : 'left'} of ${fmt(t.limit)}</span></button>`}</div>
       <div class="budright">${pill}<div class="seg sm" role="group" aria-label="Big number shows"><button data-act="budShow" data-v="left" aria-pressed="${!showSpent()}">Left</button><button data-act="budShow" data-v="spent" aria-pressed="${showSpent()}">Spent</button></div></div></div>
       <div class="meter"><div class="fill ${over ? 'over' : t.pct >= warnAt() ? 'warn' : ''}" style="width:${Math.min(100, t.pct * 100)}%"></div>${st.isCur ? `<div class="pace" style="left:${st.pace * 100}%" title="Where you'd be at an even pace"></div>` : ''}</div>
-      <div class="small muted">${showSpent() ? (over ? `${fmt(-t.left)} over` : `${fmt(t.left)} left`) : `${fmt(t.spent)} spent`}${perDay ? ` · about <b class="num">${fmt(perDay)}</b> a day for the ${remainingDays === 1 ? 'last day' : `next ${remainingDays} days`}` : ''}</div></div>
+      <div class="small muted">${showSpent() ? (over ? `${fmt(-t.left)} over` : `${fmt(t.left)} left`) : `${fmt(t.spent)} spent`}${perDay ? ` · about <b class="num">${fmt(perDay)}</b> a day for the ${remainingDays === 1 ? 'last day' : `next ${remainingDays} days`}` : ''}</div>
+      ${t.implied && t.unbudgeted >= 0.005 ? `<div class="small muted unbud">Plus <b class="num">${fmt(t.unbudgeted)}</b> in categories without a budget. <button class="link small" data-act="openBudgets">Set an overall budget</button> to count everything.</div>` : ''}</div>
       ${cats.length ? `<div class="budlist">${cats.map(b => budgetRow(b, st)).join('')}</div>` : `<div class="small muted" style="padding:0 16px 14px">Add category budgets to see which ones are running hot.</div>`}</section>`;
 }
 

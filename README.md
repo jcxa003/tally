@@ -41,6 +41,12 @@ Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up s
 3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
 4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
 
+## What's new in 1.3.5
+
+- **Stats bars open a panel:** tapping a bar in Last 6 months or Cash flow opens "Month at a glance" for that month (totals, categories, biggest spends), with its own arrows. The Stats page stays where it was.
+- **Stats header no longer jumps:** the arrows, the "This month" button and both switches keep the same place and size for every month, in Year view, and for Spending or Income.
+- **Budgets with only some categories:** the summary on Plan now counts only spending in budgeted categories against their limits. Spending elsewhere is shown separately as "not budgeted". An overall budget still counts everything.
+
 ## What's new in 1.3.4
 
 - **Accounts tab tidied:**

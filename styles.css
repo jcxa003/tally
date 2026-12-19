@@ -640,3 +640,40 @@ select.input.inline { display: inline-block; width: auto; height: 30px; padding:
   .accacts .btn { justify-content: center; }
   .accacts .btn.ghost { border: 1px solid var(--line); }
 }
+
+/* ---- v1.3.5: Stats header with a fixed layout ---- */
+.statsbar { display: block; }
+.sb-top { display: flex; align-items: center; gap: 8px; }
+.statsbar .monthnav .label, .catsheet-nav .monthnav .label { min-width: 8.2em; text-align: center; white-space: nowrap; }
+.sb-segs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.sb-segs .seg { display: flex; }
+.sb-segs .seg button { flex: 1; }
+@media (min-width: 900px) {
+  .statsbar { display: flex; align-items: center; gap: 12px; }
+  .sb-top { flex: 1; }
+  .sb-segs { margin: 0; display: flex; }
+  .sb-segs .seg button { flex: none; }
+}
+.kpi .k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unbud { margin-top: 6px; }
+
+/* ---- v1.3.5: Month at a glance panel ---- */
+.peek-sums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0 4px; }
+.peek-sums .k { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.peek-sums .v { font-size: 18px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.peekrow { display: grid; grid-template-columns: 30px minmax(0, 1.1fr) minmax(40px, 1fr) auto 16px; gap: 10px; align-items: center; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); text-align: left; font: inherit; font-size: 14px; }
+.peekrow:last-child { border-bottom: 0; }
+.peekrow:hover { background: var(--surface-2); }
+.peekrow .ico { font-size: 18px; text-align: center; }
+.peekrow .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.peekrow .track { height: 6px; border-radius: 3px; background: var(--surface-2); position: relative; overflow: hidden; }
+.peekrow .fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--expense) 70%, transparent); border-radius: 3px; }
+.peekrow svg { width: 16px; height: 16px; color: var(--muted); }
+.statsbar .monthnav .label, .catsheet-nav .monthnav .label { min-width: 9.4em; }
+.backnow { min-width: 8.6em; justify-content: center; }
+.kpis .kpi { min-height: 104px; }
+.kpis .kpi { min-height: 106px; }
+@media (max-width: 599px) {
+  .statsbar .monthnav .label { font-size: 19px; min-width: 8.8em; }
+  .backnow { min-width: 4.6em; padding: 0 10px; }
+}
