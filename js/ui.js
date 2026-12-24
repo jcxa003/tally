@@ -152,7 +152,12 @@ export function applyTheme() {
   const bg = portrait ? (t.bgPhone || t.bg) : (t.bg || t.bgPhone);
   if (bg) { document.body.classList.add('has-bg'); r.setProperty('--bg-image', `url("${bg}")`); r.setProperty('--bg-dim', String(t.bgDim ?? 0.55)); }
   else { document.body.classList.remove('has-bg'); r.removeProperty('--bg-image'); }
-  r.setProperty('--banner-shade', String(t.bannerShade ?? 0.35));
+  // Banners: one crop for laptops, one for phones; either is used on both if only one is set.
+  const bl = t.banner || t.bannerPhone, bp = t.bannerPhone || t.banner;
+  if (bl) { r.setProperty('--banner-l', `url("${bl}")`); r.setProperty('--banner-p', `url("${bp}")`); }
+  else { r.removeProperty('--banner-l'); r.removeProperty('--banner-p'); }
+  r.setProperty('--banner-shade-l', String((t.banner ? t.bannerShade : t.bannerPhoneShade) ?? 0.35));
+  r.setProperty('--banner-shade-p', String((t.bannerPhone ? t.bannerPhoneShade ?? t.bannerShade : t.bannerShade) ?? 0.35));
 }
 let _rt; addEventListener('resize', () => { clearTimeout(_rt); _rt = setTimeout(() => { if (S.db) applyTheme(); }, 200); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (S.db?.settings?.theme?.mode === 'system') applyTheme(); });

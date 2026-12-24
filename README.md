@@ -41,6 +41,10 @@ Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up s
 3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
 4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
 
+## What's new in 1.3.6
+
+- **Separate laptop and phone banners:** the banner is about 10:1 on a laptop and about 2.4:1 on a phone, so each now has its own crop and text shade (Settings, then Appearance, then Banner). **Crop the same photo for phone** reuses your laptop banner's photo, so you only adjust the framing. If you only set one, it's used on both.
+
 ## What's new in 1.3.5
 
 - **Stats bars open a panel:** tapping a bar in Last 6 months or Cash flow opens "Month at a glance" for that month (totals, categories, biggest spends), with its own arrows. The Stats page stays where it was.

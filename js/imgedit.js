@@ -3,7 +3,9 @@
 import { esc, openSheet, closeSheet, toast, $, $$, icon } from './ui.js';
 
 const PRESETS = {
-  banner: { title: 'Banner', aspects: [['Wide', 5], ['Standard', 3.2], ['Tall', 2.2]], def: 3.2, outW: 1800 },
+  // Shapes measured from the real Calendar banner: about 10:1 on a laptop, about 2.4:1 on a phone.
+  banner: { title: 'Laptop banner', aspects: [['Laptop', 10], ['Wider', 12], ['Taller', 7]], def: 10, outW: 2000 },
+  bannerPhone: { title: 'Phone banner', aspects: [['Phone', 2.4], ['Wider', 2.8], ['Taller', 2]], def: 2.4, outW: 1000 },
   bg: { title: 'Laptop background', aspects: [['16:10', 1.6], ['16:9', 16 / 9], ['3:2', 1.5]], def: 1.6, outW: 1920 },
   bgPhone: { title: 'Phone background', aspects: [['Phone', 9 / 19.5], ['Tall', 9 / 16]], def: 9 / 19.5, outW: 1000 },
 };
@@ -25,10 +27,12 @@ async function normalise(fileOrUrl) {
 
 // Resolves to { image: dataURL, shade?: number, source: dataURL, params } or null if cancelled.
 export async function editImage({ kind, file, source, params, shade = 0.35 }) {
-  const P = PRESETS[kind];
+  const P = PRESETS[kind], isBanner = kind === 'banner' || kind === 'bannerPhone';
   let img;
   try { img = await normalise(file || source); } catch (e) { toast(e.message); return null; }
   const st = { aspect: P.def, zoom: 1, ox: 0, oy: 0, rot: 0, bright: 100, contrast: 100, sat: 100, blur: 0, shade, ...(params || {}) };
+  // An older crop made for another shape starts from this slot's own shape instead.
+  if (!P.aspects.some(([, a]) => Math.abs(a - st.aspect) < 0.01)) st.aspect = P.def;
   const originalSrc = img.src;
 
   return new Promise(resolve => {
@@ -44,13 +48,15 @@ export async function editImage({ kind, file, source, params, shade = 0.35 }) {
         <div class="imged-side">
           ${slider('zoom', 'Zoom', 1, 4, 0.01, '×')}
           ${slider('bright', 'Brightness', 50, 150)}${slider('contrast', 'Contrast', 50, 150)}${slider('sat', 'Saturation', 0, 200)}
-          ${kind !== 'banner' ? slider('blur', 'Blur', 0, 12, 0.5, 'px') : slider('shade', 'Text shade', 0, 0.8, 0.05, '')}
+          ${!isBanner ? slider('blur', 'Blur', 0, 12, 0.5, 'px') : slider('shade', 'Text shade', 0, 0.8, 0.05, '')}
           <h3 style="margin:14px 0 8px">Preview</h3>
           <div class="imged-previews">${kind === 'banner'
-            ? `<div><div class="pv pv-banner-wide"><b>November 2026</b><span>Spent $324.88</span></div><span class="tiny muted">Laptop</span></div><div><div class="pv pv-banner-phone"><b>Nov 2026</b><span>$324.88</span></div><span class="tiny muted">Phone</span></div>`
+            ? `<div><div class="pv pv-banner-wide"><b>November 2026</b><span>Income $1,506.92 · Spent $324.88</span></div><span class="tiny muted">Laptop</span></div>`
+            : kind === 'bannerPhone'
+            ? `<div><div class="pv pv-banner-phone"><b>November 2026</b><span>Spent $324.88</span></div><span class="tiny muted">Phone</span></div>`
             : `<div><div class="pv ${kind === 'bgPhone' ? 'pv-phone' : 'pv-laptop'}"><span class="pv-card"></span><span class="pv-card short"></span></div><span class="tiny muted">${kind === 'bgPhone' ? 'Phone' : 'Laptop'}</span></div>`}</div>
         </div></div>`,
-      foot: `<button class="btn" data-cancel>Cancel</button><button class="btn primary" data-apply>Use this ${kind === 'banner' ? 'banner' : 'background'}</button>`,
+      foot: `<button class="btn" data-cancel>Cancel</button><button class="btn primary" data-apply>Use this ${isBanner ? 'banner' : 'background'}</button>`,
       onClose: () => { if (!done) resolve(null); },
     });
     const stage = $('.imged-stage', el), cv = $('canvas', stage), ctx = cv.getContext('2d');
@@ -83,7 +89,7 @@ export async function editImage({ kind, file, source, params, shade = 0.35 }) {
       const r = stage.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
       cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
       clamp(); draw(cv, cv.width, cv.height);
-      if (kind === 'banner') stage.style.setProperty('--shade', st.shade);
+      if (isBanner) stage.style.setProperty('--shade', st.shade);
       clearTimeout(pvTimer); pvTimer = setTimeout(previews, 120);
     }
     function output(maxW = P.outW) {
@@ -95,7 +101,7 @@ export async function editImage({ kind, file, source, params, shade = 0.35 }) {
       const url = output(700);
       $$('.pv', el).forEach(p => { p.style.backgroundImage = `url("${url}")`; p.style.setProperty('--shade', st.shade); });
     }
-    stage.classList.toggle('banner-shade', kind === 'banner');
+    stage.classList.toggle('banner-shade', isBanner);
     requestAnimationFrame(render);
     const ro = new ResizeObserver(() => render()); ro.observe(stage);
 

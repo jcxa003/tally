@@ -120,7 +120,8 @@ const sumsHTML = tot => `<div class="sums"><div class="sum"><div class="k">Incom
 const SPACER = '<span class="iconbtn spacer" aria-hidden="true"></span>';
 function calBanner(nav, tot, extra = '') {
   const t = settings().theme;
-  return `<section class="banner ${t.banner ? 'img' : ''}" ${t.banner ? `style="--banner:url('${t.banner}')"` : ''}>
+  // The laptop and phone banners are set as CSS variables by applyTheme; CSS picks one by screen width.
+  return `<section class="banner ${t.banner || t.bannerPhone ? 'img' : ''}">
     <div class="row bannerrow">${nav}<span class="grow"></span>${scaleSwitch()}${extra || SPACER}</div>${sumsHTML(tot)}</section>`;
 }
 

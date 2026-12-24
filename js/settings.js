@@ -75,9 +75,16 @@ function appearance() {
       <p class="small muted">Changes apply to the theme you're using now.</p>
       ${COLOR_KEYS.map(([k, l]) => `<label class="colorrow"><input type="color" data-act-input="setColor" data-k="${k}" value="${c[k]}"><span class="grow">${l}</span><span class="code">${c[k]}</span></label>`).join('')}
       ${warn.length ? `<div class="callout warn small" style="margin-top:10px">${warn.join(' ')} Try a darker text colour or a lighter card colour.</div>` : ''}</section>
-    <section class="card pad"><h3>Banner</h3><p class="small muted" style="margin-top:0">Shown behind the summary at the top of the Calendar tab. You can crop it and fine-tune it before saving.</p>
-      ${t.banner ? `<div class="banner img" style="--banner:url('${t.banner}');height:110px"><div class="monthnav"><span class="label">${esc(monthLabel(thisMonth()))}</span></div></div>` : ''}
-      <div class="row wrap">${t.banner ? `<button class="btn primary" data-act="adjustImage" data-k="banner">${icon('edit')} Adjust</button>` : ''}<button class="btn ${t.banner ? '' : 'primary'}" data-act="setImage" data-k="banner">${t.banner ? 'Choose another' : 'Choose a banner image'}</button>${t.banner ? '<button class="btn ghost danger" data-act="clearImage" data-k="banner">Remove</button>' : ''}</div></section>
+    <section class="card pad"><h3>Banner</h3><p class="small muted" style="margin-top:0">Shown behind the summary at the top of the Calendar tab. The banner is very wide on a laptop and much taller on a phone, so each gets its own crop. If you only set one, it's used on both.</p>
+      <div class="banslots">${[['banner', 'Laptop', '🖥️'], ['bannerPhone', 'Phone', '📱']].map(([k, l, e]) => {
+        const other = k === 'banner' ? 'bannerPhone' : 'banner';
+        const fallback = !t[k] && t[other];
+        const src = t[k] || t[other];
+        return `<div class="banslot"><div class="banthumb ${k} ${fallback ? 'fallback' : ''}" ${src ? `style="background-image:url('${src}');--shade:${(k === 'banner' ? t.bannerShade : t.bannerPhoneShade ?? t.bannerShade) ?? 0.35}"` : ''}>${src ? `<b>${esc(monthLabel(thisMonth(), { month: 'long', year: 'numeric' }))}</b>` : `<span>${e} No ${l.toLowerCase()} banner</span>`}</div>
+        <div class="small muted banlabel">${e} ${l}${fallback ? ` · using the ${other === 'banner' ? 'laptop' : 'phone'} banner` : ''}</div>
+        <div class="row wrap">${t[k] ? `<button class="btn sm" data-act="adjustImage" data-k="${k}">${icon('edit')} Adjust crop</button><button class="btn sm" data-act="setImage" data-k="${k}">Change</button><button class="btn sm ghost danger" data-act="clearImage" data-k="${k}">Remove</button>`
+          : `${t[other] ? `<button class="btn sm primary" data-act="cropFrom" data-k="${k}" data-from="${other}">${icon('edit')} Crop the same photo for ${l.toLowerCase()}</button>` : ''}<button class="btn sm ${t[other] ? '' : 'primary'}" data-act="setImage" data-k="${k}">${t[other] ? 'Use a different photo' : `Choose ${l.toLowerCase()} banner`}</button>`}</div></div>`;
+      }).join('')}</div></section>
     <section class="card pad"><h3>Background</h3><p class="small muted" style="margin-top:0">A photo behind the whole app, softened so text stays readable. Laptop and phone screens are different shapes, so you can set one for each. If you only set one, it's used on both.</p>
       <div class="bgslots">${[['bg', 'Laptop', '🖥️'], ['bgPhone', 'Phone', '📱']].map(([k, l, e]) => `<div class="bgslot"><div class="bgthumb ${k}" ${t[k] ? `style="background-image:url('${t[k]}')"` : ''}>${t[k] ? '' : `<span>${e}<br>No ${l.toLowerCase()} background</span>`}</div>
         <div class="row wrap">${t[k] ? `<button class="btn sm" data-act="adjustImage" data-k="${k}">${icon('edit')} Adjust</button>` : ''}<button class="btn sm ${t[k] ? '' : 'primary'}" data-act="setImage" data-k="${k}">${t[k] ? 'Change' : `Choose ${l.toLowerCase()} image`}</button>${t[k] ? `<button class="btn sm ghost danger" data-act="clearImage" data-k="${k}">Remove</button>` : ''}</div></div>`).join('')}</div>
@@ -90,15 +97,23 @@ actions.resetColors = () => { const t = settings().theme; const custom = { ...t.
 // Images: the edited result syncs; the original photo and edit settings stay on this device so "Adjust" can re-crop from the full photo.
 async function runEditor(k, opts) {
   const t = settings().theme;
-  const res = await editImage({ kind: k, shade: t.bannerShade ?? 0.35, ...opts });
+  const shadeKey = k === 'bannerPhone' ? 'bannerPhoneShade' : 'bannerShade';
+  const res = await editImage({ kind: k, shade: t[shadeKey] ?? t.bannerShade ?? 0.35, ...opts });
   if (!res) return;
   S.device.images = { ...(S.device.images || {}), [k]: { source: res.source, params: res.params } };
   persistDevice();
-  setTheme(k === 'banner' ? { banner: res.image, bannerShade: res.shade } : { [k]: res.image });
-  toast(k === 'banner' ? 'Banner updated' : 'Background updated');
+  const isBanner = k === 'banner' || k === 'bannerPhone';
+  setTheme(isBanner ? { [k]: res.image, [shadeKey]: res.shade } : { [k]: res.image });
+  toast(k === 'banner' ? 'Laptop banner updated' : k === 'bannerPhone' ? 'Phone banner updated' : 'Background updated');
 }
 actions.setImage = async el => { const f = await pickFile('image/*'); if (f) runEditor(el.dataset.k, { file: f }); };
 actions.adjustImage = el => { const k = el.dataset.k, saved = S.device.images?.[k]; runEditor(k, saved ? { source: saved.source, params: saved.params } : { source: settings().theme[k] }); };
+// Start the phone crop from the laptop banner's original photo (or the other way round).
+actions.cropFrom = el => {
+  const k = el.dataset.k, from = el.dataset.from, saved = S.device.images?.[from];
+  const p = saved?.params ? { bright: saved.params.bright, contrast: saved.params.contrast, sat: saved.params.sat, rot: saved.params.rot } : undefined;
+  runEditor(k, { source: saved?.source || settings().theme[from], params: p });
+};
 actions.clearImage = el => { const k = el.dataset.k; if (S.device.images) { delete S.device.images[k]; persistDevice(); } setTheme({ [k]: null }); };
 export const inputActions = {
   setColor: el => { const t = settings().theme, id = activeThemeId(); const custom = { ...t.custom, [id]: { ...(t.custom?.[id] || {}), [el.dataset.k]: el.value } }; S.db.settings.theme = { ...t, custom }; applyTheme(); el.closest('.colorrow').querySelector('.code').textContent = el.value; saveColorsSoon(); },

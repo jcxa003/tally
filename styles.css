@@ -677,3 +677,22 @@ select.input.inline { display: inline-block; width: auto; height: 30px; padding:
   .statsbar .monthnav .label { font-size: 19px; min-width: 8.8em; }
   .backnow { min-width: 4.6em; padding: 0 10px; }
 }
+
+/* ---- v1.3.6: separate laptop and phone banners ---- */
+:root { --banner: var(--banner-l); --banner-shade: var(--banner-shade-l, .35); }
+@media (max-width: 599px) { :root { --banner: var(--banner-p); --banner-shade: var(--banner-shade-p, .35); } }
+.pv-banner-wide { width: 300px; height: 30px; }
+.pv-banner-wide b { padding-top: 3px !important; font-size: 11px !important; }
+.pv-banner-wide span { display: none !important; }
+.pv-banner-phone { width: 168px; height: 70px; }
+.banslots { display: grid; gap: 16px; }
+.banslot .banthumb { position: relative; overflow: hidden; border-radius: var(--radius); background: var(--surface-2) center / cover; display: flex; align-items: flex-start; color: #fff; }
+.banslot .banthumb.banner { aspect-ratio: 10 / 1; width: 100%; }
+.banslot .banthumb.bannerPhone { aspect-ratio: 2.4 / 1; width: min(100%, 300px); }
+.banslot .banthumb::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,calc(var(--shade, .35) * .4)), rgba(0,0,0,var(--shade, .35))); }
+.banslot .banthumb:not([style])::before { display: none; }
+.banslot .banthumb b { position: relative; padding: 6px 10px; font-size: 13px; }
+.banslot .banthumb.banner b { padding: 2px 10px; font-size: 11px; }
+.banslot .banthumb span { margin: auto; color: var(--muted); font-size: 13px; padding: 10px; }
+.banslot .banthumb.fallback { opacity: .55; }
+.banlabel { margin: 6px 0 8px; font-weight: 600; }
