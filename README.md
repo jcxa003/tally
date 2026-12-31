@@ -41,6 +41,10 @@ Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up s
 3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
 4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
 
+## What's new in 1.3.7
+
+- **Fixed on phones:** a long category name in the donut legend made the page wider than the screen. That pushed the amounts off the right edge and made the phone zoom out, so the bottom bar slid partly off screen. Long names are now shortened with "…", nothing can be wider than the screen, and the bottom bar stays fully visible while scrolling.
+
 ## What's new in 1.3.6
 
 - **Separate laptop and phone banners:** the banner is about 10:1 on a laptop and about 2.4:1 on a phone, so each now has its own crop and text shade (Settings, then Appearance, then Banner). **Crop the same photo for phone** reuses your laptop banner's photo, so you only adjust the framing. If you only set one, it's used on both.

@@ -696,3 +696,17 @@ select.input.inline { display: inline-block; width: auto; height: 30px; padding:
 .banslot .banthumb span { margin: auto; color: var(--muted); font-size: 13px; padding: 10px; }
 .banslot .banthumb.fallback { opacity: .55; }
 .banlabel { margin: 6px 0 8px; font-weight: 600; }
+
+/* ---- v1.3.7: nothing may be wider than the screen ---- */
+html, body { overflow-x: clip; }
+.main, #view, .card, .statgrid2 > * { min-width: 0; }
+@media (max-width: 560px) { .donutwrap { grid-template-columns: minmax(0, 1fr); } }
+.legend, .legend li { min-width: 0; }
+.legend-row { min-width: 0; }
+.legend-row .grow { flex: 1 1 auto; min-width: 0; }
+.legend-row .num { flex: none; white-space: nowrap; }
+.legend-row .pct { flex: none; }
+/* Bottom bar: always fully on screen, labels included */
+.bottomnav { transform: translateZ(0); min-height: calc(var(--nav-h) + var(--safe-b)); }
+.navbtn { min-width: 0; overflow: hidden; }
+.navbtn span { white-space: nowrap; }
