@@ -70,7 +70,7 @@ function appearance() {
   if (contrast(c.ink, c.bg) < 4.5) warn.push('Text is hard to read on the background.');
   if (contrast(c.expense, c.surface) < 3) warn.push('Spending amounts are faint.');
   return `<div class="stack" style="max-width:760px">
-    <section class="card pad"><h3>Theme</h3><p class="small muted" style="margin-top:0">The first four are light, the last two are dark.</p><div class="themegrid">${[...lights, ...darks].map(card).join('')}</div></section>
+    <section class="card pad"><h3>Theme</h3><p class="small muted" style="margin-top:0">Black &amp; white is high contrast: black text on white, with + and − marking income and spending instead of colour.</p><div class="themegrid">${[...lights, ...darks].map(card).join('')}</div></section>
     <section class="card pad"><div class="row"><h3 class="grow" style="margin:0">Colours for ${esc(THEMES[id].name)}</h3>${t.custom?.[id] ? `<button class="btn sm" data-act="resetColors">Reset</button>` : ''}</div>
       <p class="small muted">Changes apply to the theme you're using now.</p>
       ${COLOR_KEYS.map(([k, l]) => `<label class="colorrow"><input type="color" data-act-input="setColor" data-k="${k}" value="${c[k]}"><span class="grow">${l}</span><span class="code">${c[k]}</span></label>`).join('')}

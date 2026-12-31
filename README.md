@@ -41,6 +41,10 @@ Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up s
 3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
 4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
 
+## What's new in 1.3.8
+
+- **Black & white theme** (Settings, then Appearance): black text on white, no colour in the interface, strong outlines, and + / − marking income and spending instead of green and red. Chart category colours are kept so categories can be told apart.
+
 ## What's new in 1.3.7
 
 - **Fixed on phones:** a long category name in the donut legend made the page wider than the screen. That pushed the amounts off the right edge and made the phone zoom out, so the bottom bar slid partly off screen. Long names are now shortened with "…", nothing can be wider than the screen, and the bottom bar stays fully visible while scrolling.
