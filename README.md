@@ -41,6 +41,12 @@ Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up s
 3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
 4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
 
+## What's new in 1.3.11
+
+- **Laptop and phone images are independent:** removing the laptop banner (or background) means no banner on the laptop. It no longer borrows the phone's, and the other way round.
+- **Synced appearance changes show straight away** on the other device, without restarting Tally.
+- **Settings sync one by one:** each setting, and each part of the theme, keeps its own "last changed" time. A change on one device no longer undoes a different change made on another. Update every device to 1.3.11 for this to work fully.
+
 ## What's new in 1.3.10
 
 - **Fixed:** the Appearance page could fail to load after an update. The update system could mix old and new files, so a newly chosen theme (like Charcoal) wasn't recognised. Now each version is downloaded as one complete set and never mixed, an unrecognised theme falls back safely, and if a page ever fails to draw, it shows "This page couldn't load" with an **Update and reload** button instead of a blank screen.

@@ -4,7 +4,7 @@ import {
   monthLabel, dayLabel, parseYMD, addDays, advanceDate, mainCur, rateOf, fmt, round, accCur, txMain, txs, balances, netWorth, monthTx, totals,
   topCat, categoryBreakdown, catsOf, accountsSorted, matchRule, ymd, curDecimals, fmtShort,
 } from './core.js';
-import { esc, icon, actions, openSheet, closeSheet, toast, confirmDialog, $, $$ } from './ui.js';
+import { esc, icon, actions, openSheet, closeSheet, toast, confirmDialog, $, $$ , hasBannerHere } from './ui.js';
 import { editCategory, openCategoryManager } from './cats.js';
 import { goalSaved, statementToInbox } from './io.js';
 
@@ -121,7 +121,7 @@ const SPACER = '<span class="iconbtn spacer" aria-hidden="true"></span>';
 function calBanner(nav, tot, extra = '') {
   const t = settings().theme;
   // The laptop and phone banners are set as CSS variables by applyTheme; CSS picks one by screen width.
-  return `<section class="banner ${t.banner || t.bannerPhone ? 'img' : ''}">
+  return `<section class="banner ${hasBannerHere() ? 'img' : ''}">
     <div class="row bannerrow">${nav}<span class="grow"></span>${scaleSwitch()}${extra || SPACER}</div>${sumsHTML(tot)}</section>`;
 }
 

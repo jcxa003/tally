@@ -1,5 +1,7 @@
-import { S, loadState, onChange, runRecurring, settings, persistDevice, sha256, all, debounce, thisMonth, today } from './core.js';
-import { $, $$, esc, icon, actions, toast, applyTheme, closeAllSheets, sheetOpen } from './ui.js';
+import { S, loadState, onChange, runRecurring, settings, persistDevice, sha256, all, debounce, thisMonth, today , markSettings } from './core.js';
+import { $, $$, esc, icon, actions, toast, applyTheme, closeAllSheets, sheetOpen, PHONE_MQ } from './ui.js';
+// Crossing between laptop and phone widths swaps to that screen's own banner and background.
+PHONE_MQ.addEventListener?.('change', () => { if (S.db) { applyTheme(); rerender(); } });
 import { UI, calScale, setRerender, viewDaily, viewAccounts, inboxCount, openTxForm, openInbox } from './views.js';
 import { viewStats, statsChangeActions } from './stats.js';
 import { viewGoals } from './goals.js';
@@ -78,7 +80,7 @@ setSettingsRerender(render);
 function route() {
   const h = location.hash.replace(/^#\/?/, '');
   const conn = parseConnect(location.hash);
-  if (conn) { history.replaceState(null, '', location.pathname + '#/settings/sync'); UI.route = 'settings/sync'; render(); connect(conn).then(ok => { if (ok) { if (!S.db.settings.onboarded) { S.db.settings.onboarded = true; } render(); } }); return; }
+  if (conn) { history.replaceState(null, '', location.pathname + '#/settings/sync'); UI.route = 'settings/sync'; render(); connect(conn).then(ok => { if (ok) { if (!S.db.settings.onboarded) { S.db.settings.onboarded = true; markSettings(['onboarded']); } render(); } }); return; }
   const [path, query] = h.split('?');
   UI.route = path && !path.startsWith('connect') ? path : 'daily';
   closeAllSheets();
@@ -192,6 +194,8 @@ async function showLock() {
 // ---------- Sync scheduling ----------
 const autoSync = debounce(() => syncNow('change'), 4000);
 onChange(info => {
+  // Settings that arrive from another device (theme, banners, backgrounds) take effect straight away.
+  if (info.coll === '*' || info.coll === 'settings') applyTheme();
   rerender();
   if (!info.coll || info.coll === 'transactions' || info.coll === '*') setTimeout(() => checkBudgetAlerts(), 300);
   if (!info.fromSync && info.coll !== 'ui' && isConfigured()) autoSync();

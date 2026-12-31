@@ -1,6 +1,6 @@
 // Tally core: data model, local storage, money/date helpers, calculations, merge.
 
-export const APP_VERSION = '1.3.10';
+export const APP_VERSION = '1.3.11';
 export const COLLS = ['accounts', 'categories', 'transactions', 'budgets', 'recurring', 'goals', 'goalEntries', 'rules', 'inbox', 'currencies', 'appMap'];
 
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -112,10 +112,56 @@ export function undelete(coll, id) {
   r.updatedAt = Date.now();
   changed({ coll });
 }
+// Settings sync one by one: each setting (and each part of the theme, such as the laptop banner)
+// remembers when it last changed, so changes made on different devices don't undo each other.
+const SKIP_KEYS = new Set(['id', 'updatedAt', '_ts', '_tsBase']);
+const same = (a, b) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+export function markSettings(paths, when = Date.now()) {
+  const st = S.db.settings;
+  if (!st._ts) { st._ts = {}; st._tsBase = st.updatedAt || 0; }
+  for (const p of paths) st._ts[p] = when;
+  st.updatedAt = when;
+}
 export function setSettings(patch) {
-  Object.assign(S.db.settings, patch);
-  S.db.settings.updatedAt = Date.now();
+  const st = S.db.settings, paths = [];
+  for (const [k, v] of Object.entries(patch)) {
+    if (k === 'theme' && v && typeof v === 'object') {
+      const old = st.theme || {};
+      for (const tk of new Set([...Object.keys(old), ...Object.keys(v)])) if (!same(old[tk], v[tk])) paths.push('theme.' + tk);
+    } else if (!same(st[k], v)) paths.push(k);
+  }
+  Object.assign(st, patch);
+  markSettings(paths);
   changed({ coll: 'settings' });
+}
+function settingPaths(s) {
+  const out = [];
+  for (const k of Object.keys(s || {})) { if (SKIP_KEYS.has(k)) continue; if (k === 'theme') for (const tk of Object.keys(s.theme || {})) out.push('theme.' + tk); else out.push(k); }
+  return out;
+}
+// When a setting was last changed. Older data without per-setting times counts as changed when
+// the settings as a whole were last saved.
+const stamp = (s, p) => s._ts?.[p] ?? (s._ts ? s._tsBase ?? 0 : s.updatedAt ?? 0);
+const getP = (s, p) => (p.startsWith('theme.') ? s.theme?.[p.slice(6)] : s[p]);
+function mergeSettings(ls, rs) {
+  if (!rs) return { settings: ls, push: true, pulled: 0 };
+  if (!ls) return { settings: rs, push: false, pulled: 1 };
+  const out = { ...ls, theme: { ...(ls.theme || {}) }, _ts: { ...(ls._ts || {}) } };
+  let push = false, pulled = 0;
+  for (const p of new Set([...settingPaths(ls), ...settingPaths(rs)])) {
+    const lv = getP(ls, p), rv = getP(rs, p);
+    const lt = stamp(ls, p), rt = stamp(rs, p);
+    if (same(lv, rv)) { out._ts[p] = Math.max(lt, rt); continue; }
+    if (rt > lt) {
+      if (p.startsWith('theme.')) { if (rv === undefined) delete out.theme[p.slice(6)]; else out.theme[p.slice(6)] = rv; }
+      else if (rv === undefined) delete out[p]; else out[p] = rv;
+      out._ts[p] = rt; pulled++;
+    } else { out._ts[p] = lt; push = true; }
+  }
+  out._tsBase = 0;
+  out.updatedAt = Math.max(ls.updatedAt || 0, rs.updatedAt || 0);
+  if (!same(out.updatedAt, rs.updatedAt) || !rs._ts) push = true;
+  return { settings: out, push, pulled };
 }
 export const settings = () => S.db.settings;
 
@@ -124,9 +170,8 @@ export function mergeDB(local, remote) {
   if (!remote) return { db: local, push: true, pulled: 0 };
   const out = { schema: 1 };
   let push = false, pulled = 0;
-  const ls = local.settings, rs = remote.settings;
-  if (!rs || (ls && (ls.updatedAt || 0) > (rs.updatedAt || 0))) { out.settings = ls; if (!rs || ls.updatedAt !== rs.updatedAt) push = true; }
-  else { out.settings = rs; if (!ls || rs.updatedAt !== ls.updatedAt) pulled++; }
+  const ms = mergeSettings(local.settings, remote.settings);
+  out.settings = ms.settings; if (ms.push) push = true; pulled += ms.pulled;
   for (const c of COLLS) {
     const L = local[c] || {}, R = remote[c] || {}, o = {};
     for (const id of new Set([...Object.keys(L), ...Object.keys(R)])) {

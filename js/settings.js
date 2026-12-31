@@ -1,7 +1,7 @@
 // Settings pages, onboarding, sync setup wizard and the notification-capture guide.
 import {
   S, all, get, put, del, undelete, changed, settings, setSettings, persistDevice, ACCOUNT_TYPES, mainCur, rateOf, fmt, today, thisMonth, addMonths, monthLabel,
-  monthTx, txMain, topCat, catsOf, accountsSorted, matchRule, seedDefaults, ensureCurrency, sha256, APP_VERSION, txs, kvSet, emptyDB, normName,
+  monthTx, txMain, topCat, catsOf, accountsSorted, matchRule, seedDefaults, ensureCurrency, sha256, APP_VERSION, txs, kvSet, emptyDB, normName, markSettings,
 } from './core.js';
 import { esc, icon, actions, openSheet, closeSheet, toast, confirmDialog, $, $$, THEMES, COLOR_KEYS, themeColors, applyTheme, activeThemeId, contrast, resizeImage, pickFile, copyText } from './ui.js';
 import { readMoneyManager, applyMoneyManager, parseCSV, detectHeader, guessColumns, statementToInbox, transactionRows, toCSV, exportSheets, buildXLSX, backupJSON, restoreBackup, download, stamp } from './io.js';
@@ -75,17 +75,16 @@ function appearance() {
       <p class="small muted">Changes apply to the theme you're using now.</p>
       ${COLOR_KEYS.map(([k, l]) => `<label class="colorrow"><input type="color" data-act-input="setColor" data-k="${k}" value="${c[k]}"><span class="grow">${l}</span><span class="code">${c[k]}</span></label>`).join('')}
       ${warn.length ? `<div class="callout warn small" style="margin-top:10px">${warn.join(' ')} Try a darker text colour or a lighter card colour.</div>` : ''}</section>
-    <section class="card pad"><h3>Banner</h3><p class="small muted" style="margin-top:0">Shown behind the summary at the top of the Calendar tab. The banner is very wide on a laptop and much taller on a phone, so each gets its own crop. If you only set one, it's used on both.</p>
+    <section class="card pad"><h3>Banner</h3><p class="small muted" style="margin-top:0">Shown behind the summary at the top of the Calendar tab. The banner is very wide on a laptop and much taller on a phone, so each has its own. They're independent: an empty slot means no banner on that kind of screen.</p>
       <div class="banslots">${[['banner', 'Laptop', '🖥️'], ['bannerPhone', 'Phone', '📱']].map(([k, l, e]) => {
         const other = k === 'banner' ? 'bannerPhone' : 'banner';
-        const fallback = !t[k] && t[other];
-        const src = t[k] || t[other];
-        return `<div class="banslot"><div class="banthumb ${k} ${fallback ? 'fallback' : ''}" ${src ? `style="background-image:url('${src}');--shade:${(k === 'banner' ? t.bannerShade : t.bannerPhoneShade ?? t.bannerShade) ?? 0.35}"` : ''}>${src ? `<b>${esc(monthLabel(thisMonth(), { month: 'long', year: 'numeric' }))}</b>` : `<span>${e} No ${l.toLowerCase()} banner</span>`}</div>
-        <div class="small muted banlabel">${e} ${l}${fallback ? ` · using the ${other === 'banner' ? 'laptop' : 'phone'} banner` : ''}</div>
+        const src = t[k];
+        return `<div class="banslot"><div class="banthumb ${k}" ${src ? `style="background-image:url('${src}');--shade:${(k === 'banner' ? t.bannerShade : t.bannerPhoneShade ?? t.bannerShade) ?? 0.35}"` : ''}>${src ? `<b>${esc(monthLabel(thisMonth(), { month: 'long', year: 'numeric' }))}</b>` : `<span>${e} No ${l.toLowerCase()} banner</span>`}</div>
+        <div class="small muted banlabel">${e} ${l}</div>
         <div class="row wrap">${t[k] ? `<button class="btn sm" data-act="adjustImage" data-k="${k}">${icon('edit')} Adjust crop</button><button class="btn sm" data-act="setImage" data-k="${k}">Change</button><button class="btn sm ghost danger" data-act="clearImage" data-k="${k}">Remove</button>`
           : `${t[other] ? `<button class="btn sm primary" data-act="cropFrom" data-k="${k}" data-from="${other}">${icon('edit')} Crop the same photo for ${l.toLowerCase()}</button>` : ''}<button class="btn sm ${t[other] ? '' : 'primary'}" data-act="setImage" data-k="${k}">${t[other] ? 'Use a different photo' : `Choose ${l.toLowerCase()} banner`}</button>`}</div></div>`;
       }).join('')}</div></section>
-    <section class="card pad"><h3>Background</h3><p class="small muted" style="margin-top:0">A photo behind the whole app, softened so text stays readable. Laptop and phone screens are different shapes, so you can set one for each. If you only set one, it's used on both.</p>
+    <section class="card pad"><h3>Background</h3><p class="small muted" style="margin-top:0">A photo behind the whole app, softened so text stays readable. Laptop and phone screens are different shapes, so each has its own. They're independent: an empty slot means no background on that kind of screen.</p>
       <div class="bgslots">${[['bg', 'Laptop', '🖥️'], ['bgPhone', 'Phone', '📱']].map(([k, l, e]) => `<div class="bgslot"><div class="bgthumb ${k}" ${t[k] ? `style="background-image:url('${t[k]}')"` : ''}>${t[k] ? '' : `<span>${e}<br>No ${l.toLowerCase()} background</span>`}</div>
         <div class="row wrap">${t[k] ? `<button class="btn sm" data-act="adjustImage" data-k="${k}">${icon('edit')} Adjust</button>` : ''}<button class="btn sm ${t[k] ? '' : 'primary'}" data-act="setImage" data-k="${k}">${t[k] ? 'Change' : `Choose ${l.toLowerCase()} image`}</button>${t[k] ? `<button class="btn sm ghost danger" data-act="clearImage" data-k="${k}">Remove</button>` : ''}</div></div>`).join('')}</div>
       ${t.bg || t.bgPhone ? `<label class="field" style="margin-top:14px"><span class="lab">Softening</span><input type="range" min="0.2" max="0.92" step="0.02" value="${t.bgDim ?? 0.55}" data-act-input="bgDim" style="width:100%"></label>` : ''}</section></div>`;
@@ -116,10 +115,10 @@ actions.cropFrom = el => {
 };
 actions.clearImage = el => { const k = el.dataset.k; if (S.device.images) { delete S.device.images[k]; persistDevice(); } setTheme({ [k]: null }); };
 export const inputActions = {
-  setColor: el => { const t = settings().theme, id = activeThemeId(); const custom = { ...t.custom, [id]: { ...(t.custom?.[id] || {}), [el.dataset.k]: el.value } }; S.db.settings.theme = { ...t, custom }; applyTheme(); el.closest('.colorrow').querySelector('.code').textContent = el.value; saveColorsSoon(); },
-  bgDim: el => { S.db.settings.theme.bgDim = +el.value; applyTheme(); saveColorsSoon(); },
+  setColor: el => { const t = settings().theme, id = activeThemeId(); const custom = { ...t.custom, [id]: { ...(t.custom?.[id] || {}), [el.dataset.k]: el.value } }; S.db.settings.theme = { ...t, custom }; markSettings(['theme.custom']); applyTheme(); el.closest('.colorrow').querySelector('.code').textContent = el.value; saveColorsSoon(); },
+  bgDim: el => { S.db.settings.theme.bgDim = +el.value; markSettings(['theme.bgDim']); applyTheme(); saveColorsSoon(); },
 };
-let colorT; const saveColorsSoon = () => { clearTimeout(colorT); colorT = setTimeout(() => setSettings({ theme: { ...settings().theme } }), 500); };
+let colorT; const saveColorsSoon = () => { clearTimeout(colorT); colorT = setTimeout(() => changed({ coll: 'settings' }), 500); };
 
 // ================= Categories (see cats.js) =================
 const categories = () => categoriesHTML();
