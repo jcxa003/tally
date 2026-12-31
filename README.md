@@ -41,6 +41,10 @@ Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up s
 3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
 4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
 
+## What's new in 1.3.10
+
+- **Fixed:** the Appearance page could fail to load after an update. The update system could mix old and new files, so a newly chosen theme (like Charcoal) wasn't recognised. Now each version is downloaded as one complete set and never mixed, an unrecognised theme falls back safely, and if a page ever fails to draw, it shows "This page couldn't load" with an **Update and reload** button instead of a blank screen.
+
 ## What's new in 1.3.9
 
 - **New neutral themes:** **Charcoal** (dark: near-black background, dark grey cards, light grey buttons) and **Paper** (light: white and soft greys with black buttons). Both keep green and red for income and spending. Paper replaces the pure Black & white theme.

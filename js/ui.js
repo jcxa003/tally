@@ -134,7 +134,9 @@ export const COLOR_KEYS = [['accent', 'Accent'], ['bg', 'Background'], ['surface
 export function activeThemeId() {
   const t = S.db.settings.theme;
   const dark = t.mode === 'dark' || (t.mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  return dark ? t.dark : t.light;
+  const id = dark ? t.dark : t.light;
+  // A theme this version doesn't know (e.g. chosen on a newer version) falls back instead of breaking pages.
+  return THEMES[id] ? id : dark ? 'midnight' : 'harbour';
 }
 export function themeColors(id) {
   const t = S.db.settings.theme;

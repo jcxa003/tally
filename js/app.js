@@ -53,7 +53,15 @@ export function render() {
   $('#topbar').innerHTML = topbar();
   document.body.classList.toggle('fit', base === 'daily' && (calScale() !== 'day' || UI.dailyMode === 'calendar'));
   document.body.dataset.route = base;
-  view.innerHTML = base === 'stats' ? viewStats() : base === 'goals' ? viewGoals() : base === 'accounts' ? viewAccounts() : base === 'settings' ? viewSettings(sub) : viewDaily();
+  // If a page fails to draw, say so and offer a way out instead of leaving a blank screen.
+  try {
+    view.innerHTML = base === 'stats' ? viewStats() : base === 'goals' ? viewGoals() : base === 'accounts' ? viewAccounts() : base === 'settings' ? viewSettings(sub) : viewDaily();
+  } catch (err) {
+    console.error(err);
+    view.innerHTML = `<div class="card empty"><div class="big">⚠️</div><b>This page couldn't load</b><p>Your data is safe. This usually means the app is half-way through an update. Try updating, or go back.</p>
+      <div class="row wrap" style="justify-content:center"><button class="btn primary" data-act="checkUpdate">Update and reload</button><button class="btn" data-act="go" data-r="daily">Go to Calendar</button></div>
+      <p class="small muted" style="margin-top:12px">Details: ${esc(err?.message || String(err))}</p></div>`;
+  }
   // Category manager sheet (if open) stays in step too.
   $$('[data-act="go"][data-r]').forEach(b => { if (b.closest('.rail,.bottomnav')) b.toggleAttribute('aria-current', false); });
   $$('.rail [data-r], .bottomnav [data-r]').forEach(b => { if (b.dataset.r === base) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
