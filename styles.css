@@ -710,25 +710,3 @@ html, body { overflow-x: clip; }
 .bottomnav { transform: translateZ(0); min-height: calc(var(--nav-h) + var(--safe-b)); }
 .navbtn { min-width: 0; overflow: hidden; }
 .navbtn span { white-space: nowrap; }
-
-/* ---- v1.3.8: Black & white (high contrast) theme ---- */
-body.mono { --shadow: none; font-weight: 500; }
-body.mono .card, body.mono .themecard, body.mono .sheet, body.mono .kpi, body.mono .seg, body.mono .input, body.mono .btn:not(.primary):not(.ghost) { border: 1.5px solid #000; box-shadow: none; }
-body.mono .muted, body.mono .small.muted, body.mono .hint { color: #000; opacity: 1; }
-body.mono .banner:not(.img) { background: #fff; border: 2px solid #000; }
-body.mono .btn.primary, body.mono .fab { background: #000; color: #fff; box-shadow: none; }
-body.mono .seg button[aria-pressed="true"] { background: #000; color: #fff; }
-body.mono .pill { border: 1.5px solid #000; color: #000; background: #fff; }
-/* Income and spending told apart by sign, not colour */
-body.mono .day .a.inc::before, body.mono .sum .v.inc::before, body.mono .peek-sums .v.inc::before { content: '+'; }
-body.mono .day .a.exp::before, body.mono .sum .v.exp::before, body.mono .peek-sums .v.exp::before { content: '−'; }
-body.mono .day .a.inc { font-weight: 800; }
-body.mono .day[aria-pressed="true"] { outline: 2px solid #000; outline-offset: -2px; }
-/* Active tab: a bar, since colour can't show it */
-body.mono .navbtn[aria-current="page"] { box-shadow: inset 0 3px 0 #000; }
-body.mono .railbtn[aria-current="page"] { background: #000; color: #fff; }
-body.mono :focus-visible { outline: 3px solid #000; outline-offset: 2px; }
-body.mono .catbtn[aria-pressed="true"], body.mono .chip[aria-pressed="true"] { background: #000; color: #fff; border-color: #000; box-shadow: none; }
-/* Keep shading light enough for black text, and fit the sign into narrow cells */
-body.mono .day { background: color-mix(in srgb, #000 calc(var(--heat, 0%) * .6), #f0f0f0); }
-@media (max-width: 599px) { body.mono .day .a { font-size: 9.5px; letter-spacing: -.03em; text-overflow: clip; } }

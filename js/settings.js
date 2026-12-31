@@ -70,7 +70,7 @@ function appearance() {
   if (contrast(c.ink, c.bg) < 4.5) warn.push('Text is hard to read on the background.');
   if (contrast(c.expense, c.surface) < 3) warn.push('Spending amounts are faint.');
   return `<div class="stack" style="max-width:760px">
-    <section class="card pad"><h3>Theme</h3><p class="small muted" style="margin-top:0">Black &amp; white is high contrast: black text on white, with + and − marking income and spending instead of colour.</p><div class="themegrid">${[...lights, ...darks].map(card).join('')}</div></section>
+    <section class="card pad"><h3>Theme</h3><p class="small muted" style="margin-top:0">${lights.length} light themes, then ${darks.length} dark. Paper and Charcoal are neutral: greys instead of a coloured accent.</p><div class="themegrid">${[...lights, ...darks].map(card).join('')}</div></section>
     <section class="card pad"><div class="row"><h3 class="grow" style="margin:0">Colours for ${esc(THEMES[id].name)}</h3>${t.custom?.[id] ? `<button class="btn sm" data-act="resetColors">Reset</button>` : ''}</div>
       <p class="small muted">Changes apply to the theme you're using now.</p>
       ${COLOR_KEYS.map(([k, l]) => `<label class="colorrow"><input type="color" data-act-input="setColor" data-k="${k}" value="${c[k]}"><span class="grow">${l}</span><span class="code">${c[k]}</span></label>`).join('')}
@@ -467,7 +467,17 @@ function general() {
     <section class="card pad"><h3>Erase this device</h3><p class="small muted" style="margin-top:0">Removes all Tally data from this device only. Google Drive and other devices keep theirs. Download a backup first if you're unsure.</p><button class="btn danger" data-act="eraseDevice">Erase data on this device</button></section></div>`;
 }
 actions.weekStart = el => setSettings({ weekStart: +el.dataset.v });
-actions.checkUpdate = async () => { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); toast(r?.waiting ? 'Update ready. Reloading…' : "You're on the latest version"); if (r?.waiting) { r.waiting.postMessage('skip'); } };
+actions.checkUpdate = async () => {
+  const r = await navigator.serviceWorker?.getRegistration();
+  if (!r) { toast("Updates aren't available in this browser"); return; }
+  toast('Checking for updates…');
+  try { await r.update(); } catch { toast("Couldn't check. Are you online?"); return; }
+  // A new version first downloads ("installing"), then waits. Give it a moment to finish.
+  const w = r.installing;
+  if (w) await new Promise(res => { const t = setTimeout(res, 15000); w.addEventListener('statechange', () => { if (w.state === 'installed' || w.state === 'redundant') { clearTimeout(t); res(); } }); });
+  if (r.waiting) { toast('Update ready. Reloading…'); r.waiting.postMessage('skip'); }
+  else toast(`You're on the latest version (${APP_VERSION})`);
+};
 actions.eraseDevice = async () => {
   if (!(await confirmDialog({ title: 'Erase this device?', message: 'All Tally data on this device will be removed. This cannot be undone here.', confirm: 'Erase' }))) return;
   S.db = emptyDB(); S.device = { deviceId: S.device.deviceId, sync: null, pinHash: null, lastSync: 0 };

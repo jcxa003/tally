@@ -123,8 +123,10 @@ export const THEMES = {
   sakura: { name: 'Sakura', dark: false, bg: '#f5eaee', surface: '#fffbfc', 'surface-2': '#faf1f4', ink: '#2b1d22', muted: '#7a5f68', line: '#ead5dc', accent: '#c2467a', income: '#1f7f64', expense: '#c8323e' },
   kopi: { name: 'Kopi', dark: false, bg: '#ece3d8', surface: '#fffaf4', 'surface-2': '#f6efe6', ink: '#2a1e16', muted: '#74614e', line: '#e0d1bf', accent: '#8a5a2b', income: '#3b7848', expense: '#b4412f' },
   midnight: { name: 'Midnight', dark: true, bg: '#0f141b', surface: '#18202a', 'surface-2': '#1f2934', ink: '#e7edf3', muted: '#93a1b0', line: '#2b3744', accent: '#7b93ff', income: '#43c08d', expense: '#ff6b7f' },
-  // High contrast: black text on white, no colour in the interface. Grey only where a fill has to show (bars, tracks).
-  mono: { name: 'Black & white', dark: false, mono: true, bg: '#ffffff', surface: '#ffffff', 'surface-2': '#e8e8e8', ink: '#000000', muted: '#000000', line: '#000000', accent: '#000000', income: '#000000', expense: '#000000' },
+  // Neutral themes: greys instead of a coloured accent. Green and red still mark income and spending.
+  // (The id "mono" is kept so anyone who chose the earlier Black & white theme moves to Paper.)
+  mono: { name: 'Paper', dark: false, bg: '#f2f2f2', surface: '#ffffff', 'surface-2': '#ececec', ink: '#111111', muted: '#5c5c5c', line: '#dcdcdc', accent: '#1c1c1c', income: '#12805c', expense: '#d2384f' },
+  charcoal: { name: 'Charcoal', dark: true, bg: '#121212', surface: '#1c1c1c', 'surface-2': '#262626', ink: '#f1f1f1', muted: '#9e9e9e', line: '#2e2e2e', accent: '#d6d6d6', income: '#4cc79a', expense: '#ff7a8a' },
   ube: { name: 'Ube', dark: true, bg: '#151019', surface: '#201a28', 'surface-2': '#2a2234', ink: '#efe9f6', muted: '#a99bbb', line: '#372d45', accent: '#b78cff', income: '#4cc79a', expense: '#ff7a8a' },
 };
 export const COLOR_KEYS = [['accent', 'Accent'], ['bg', 'Background'], ['surface', 'Cards'], ['surface-2', 'Fields & tracks'], ['ink', 'Text'], ['muted', 'Secondary text'], ['line', 'Lines'], ['income', 'Income'], ['expense', 'Spending']];
@@ -148,7 +150,6 @@ export function applyTheme() {
   for (const [k] of COLOR_KEYS) r.setProperty('--' + k, c[k]);
   r.setProperty('--accent-ink', contrast(c.accent, '#ffffff') >= 3 ? '#ffffff' : '#111111');
   document.documentElement.style.colorScheme = c.dark ? 'dark' : 'light';
-  document.body.classList.toggle('mono', !!THEMES[id]?.mono);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', c.bg);
   // Separate laptop and phone backgrounds; either one is used if only one is set.
   const portrait = innerHeight > innerWidth;

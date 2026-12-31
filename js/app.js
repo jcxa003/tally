@@ -213,7 +213,18 @@ async function boot() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     try {
       const reg = await navigator.serviceWorker.register('sw.js');
-      const announce = w => toast('A new version of Tally is ready', { action: 'Reload', timeout: 15000, onAction: () => w.postMessage('skip') });
+      // Phones often resume the installed app from the background rather than restarting it, and
+      // browsers only look for a new version on a fresh start. So also look whenever Tally comes
+      // back to the front (and every 30 minutes), and apply a waiting update on resume if no panel
+      // is open, so nothing half-typed is lost.
+      const announce = w => toast('A new version of Tally is ready', { action: 'Reload', timeout: 10 * 60 * 1000, onAction: () => w.postMessage('skip') });
+      const check = () => reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        if (reg.waiting && navigator.serviceWorker.controller && !sheetOpen()) reg.waiting.postMessage('skip');
+        else check();
+      });
+      setInterval(check, 30 * 60 * 1000);
       if (reg.waiting && navigator.serviceWorker.controller) announce(reg.waiting);
       reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) announce(w); }); });
       let reloaded = false;

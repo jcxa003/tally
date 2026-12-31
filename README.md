@@ -41,6 +41,12 @@ Alternative: on **app.netlify.com/drop**, drag the whole folder in and sign up s
 3. Still in sync settings, tap **Link another device**, then **Copy setup link**. Send the link to yourself and open it on your phone. The phone fills itself in.
 4. To log spending automatically, follow **Settings**, then **Bank notifications**. This uses MacroDroid on your phone.
 
+## What's new in 1.3.9
+
+- **New neutral themes:** **Charcoal** (dark: near-black background, dark grey cards, light grey buttons) and **Paper** (light: white and soft greys with black buttons). Both keep green and red for income and spending. Paper replaces the pure Black & white theme.
+- **Updates reach the phone reliably:** Tally now checks for a new version whenever it comes back to the front, not only when started fresh, and installs it straight away if no panel is open. "Check for updates" in Settings, then Calendar & app, now waits for the download and shows your version.
+- The Android bar under the app is now neutral dark (#121212).
+
 ## What's new in 1.3.8
 
 - **Black & white theme** (Settings, then Appearance): black text on white, no colour in the interface, strong outlines, and + / − marking income and spending instead of green and red. Chart category colours are kept so categories can be told apart.
